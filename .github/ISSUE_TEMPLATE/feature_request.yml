@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest a focused improvement
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pixelsound is intentionally local-first and non-destructive. Features
+        that add accounts, telemetry, ads or cloud uploads are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow gap
+      description: What are you trying to accomplish, and what blocks it?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful version and any alternatives.
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Primary module
+      options:
+        - Image Studio
+        - Batch Convert
+        - Audio Studio
+        - Queue / History
+        - Settings / accessibility
+        - Packaging / platform
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Trade-offs or constraints
+      description: Performance, licensing, file format, UI complexity, etc.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I checked the roadmap and existing issues.
+          required: true
+        - label: This request is compatible with local-only, no-ads principles.
+          required: true

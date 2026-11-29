@@ -1,0 +1,44 @@
+appId: studio.pixelsound.app
+productName: Pixelsound
+copyright: Copyright © 2026 Huang Hanxuan (hhxpoint)
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/.cache/**'
+asar: true
+npmRebuild: false
+extraResources:
+  - from: LICENSE
+    to: LICENSE.txt
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+asarUnpack:
+  - '**/node_modules/sharp/**'
+  - '**/node_modules/@img/**'
+  - '**/node_modules/@ffmpeg-installer/**'
+  - '**/node_modules/@ffprobe-installer/**'
+win:
+  executableName: Pixelsound
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Pixelsound
+  installerLanguages: [en_US, zh_CN]
+  displayLanguageSelector: true
+  artifactName: Pixelsound-${version}-Setup.${ext}
+portable:
+  artifactName: Pixelsound-${version}-Portable.${ext}
+compression: normal

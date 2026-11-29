@@ -1,0 +1,40 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tile" x1="120" y1="80" x2="900" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#171926"/>
+      <stop offset="0.55" stop-color="#0B0D14"/>
+      <stop offset="1" stop-color="#0A0B10"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="360" y1="280" x2="680" y2="760" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A396FF"/>
+      <stop offset="0.5" stop-color="#7C6CFF"/>
+      <stop offset="1" stop-color="#5EEAD4"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(512 540) rotate(90) scale(480)">
+      <stop stop-color="#7C6CFF" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#7C6CFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="160" y="160" width="704" height="704" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#tile)"/>
+  <rect x="16" y="16" width="992" height="992" rx="218" stroke="white" stroke-opacity="0.055" stroke-width="8"/>
+  <circle cx="512" cy="520" r="400" fill="url(#aura)"/>
+  <g opacity="0.6" filter="url(#soft)">
+    <rect x="326" y="430" width="52" height="164" rx="26" fill="#7C6CFF"/>
+    <rect x="408" y="342" width="52" height="340" rx="26" fill="#8C7DFF"/>
+    <rect x="490" y="278" width="52" height="468" rx="26" fill="#9B8FFF"/>
+    <rect x="572" y="356" width="52" height="312" rx="26" fill="#6FC7E8"/>
+    <rect x="654" y="438" width="52" height="148" rx="26" fill="#5EEAD4"/>
+  </g>
+  <g>
+    <rect x="326" y="430" width="52" height="164" rx="26" fill="url(#wave)"/>
+    <rect x="408" y="342" width="52" height="340" rx="26" fill="url(#wave)"/>
+    <rect x="490" y="278" width="52" height="468" rx="26" fill="url(#wave)"/>
+    <rect x="572" y="356" width="52" height="312" rx="26" fill="url(#wave)"/>
+    <rect x="654" y="438" width="52" height="148" rx="26" fill="url(#wave)"/>
+  </g>
+  <circle cx="742" cy="304" r="34" fill="#FF8A66"/>
+  <circle cx="742" cy="304" r="34" stroke="white" stroke-opacity="0.28" stroke-width="4"/>
+</svg>

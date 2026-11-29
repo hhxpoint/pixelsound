@@ -1,0 +1,85 @@
+name: Bug report
+description: Report a reproducible problem in Pixelsound
+title: '[Bug]: '
+labels: ['bug', 'triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Pixelsound. Please do not attach private media.
+        Use a synthetic or public-domain file when possible. Security issues belong
+        in a private advisory, not this form.
+  - type: input
+    id: version
+    attributes:
+      label: Pixelsound version
+      description: Found in Settings → About or the release page.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - Image Studio
+        - Crop
+        - Batch Convert
+        - Audio Studio
+        - Queue
+        - History
+        - Settings
+        - Installer / startup
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version and architecture
+      placeholder: Windows 11 24H2 x64, installed vs portable
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Number every step. Mention file format, dimensions or duration.
+      placeholder: |
+        1. Open ...
+        2. Set ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and error text
+      description: Include the visible error. Do not paste credentials or private paths.
+    validations:
+      required: true
+  - type: input
+    id: media
+    attributes:
+      label: Source media details
+      description: Optional. Format, codec, size, dimensions/duration, and whether it opens in other tools.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Screenshots are welcome if they contain no private information.
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed private information from attachments and logs.
+          required: true
