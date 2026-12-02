@@ -213,3 +213,12 @@ with the app; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The
 Pixelsound name, logo and UI design are part of this open-source project.
 
 Built with Electron, React, TypeScript, Sharp and FFmpeg.
+
+<!-- project-chart:start -->
+
+## Project Composition
+
+<a href="assets/project-composition.svg"><img src="assets/project-composition.svg" alt="File type composition of hhxpoint/pixelsound" width="100%"></a>
+
+<sub>92 files by type · snapshot 2026-12-02</sub>
+<!-- project-chart:end -->
