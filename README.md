@@ -205,6 +205,15 @@ Bug reports, format suggestions and pull requests are welcome. Read
 [CONTRIBUTING.md](CONTRIBUTING.md) first. Security issues should be reported
 privately as described in [SECURITY.md](SECURITY.md).
 
+<!-- project-chart:start -->
+
+## Project Composition
+
+<a href="assets/project-composition.svg"><img src="assets/project-composition.svg" alt="File type composition of hhxpoint/pixelsound" width="100%"></a>
+
+<sub>92 files by type · snapshot 2026-12-02</sub>
+<!-- project-chart:end -->
+
 ## License
 
 Pixelsound source code is released under the [MIT License](LICENSE).
@@ -214,11 +223,3 @@ Pixelsound name, logo and UI design are part of this open-source project.
 
 Built with Electron, React, TypeScript, Sharp and FFmpeg.
 
-<!-- project-chart:start -->
-
-## Project Composition
-
-<a href="assets/project-composition.svg"><img src="assets/project-composition.svg" alt="File type composition of hhxpoint/pixelsound" width="100%"></a>
-
-<sub>92 files by type · snapshot 2026-12-02</sub>
-<!-- project-chart:end -->
