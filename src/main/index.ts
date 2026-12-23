@@ -107,6 +107,47 @@ async function cleanupMediaCache(directory: string): Promise<void> {
   }
 }
 
+/**
+ * Removes orphaned `.part-*` temp files left behind by conversions that were
+ * interrupted before their atomic rename (crash, power loss, forced kill).
+ * Only files older than 24h are removed so a currently-running export in a
+ * watched folder is never touched.
+ */
+async function sweepPartFiles(
+  mediaCacheDir: string,
+  customOutputDir: string | null
+): Promise<void> {
+  const roots = new Set(
+    [path.dirname(mediaCacheDir), customOutputDir].filter(
+      (dir): dir is string => Boolean(dir && dir.trim())
+    )
+  )
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000
+  for (const root of roots) {
+    try {
+      const entries = await readdir(root, { withFileTypes: true })
+      await Promise.all(
+        entries
+          .filter(
+            (entry) =>
+              entry.isFile() &&
+              /\.part-\d+/.test(entry.name) &&
+              // Pipelines stamp temp names with Date.now(); the timestamp is
+              // embedded in the file name itself.
+              Number(/\.part-(\d+)/.exec(entry.name)?.[1] ?? Number.MAX_SAFE_INTEGER) < cutoff
+          )
+          .map((entry) => {
+            const filePath = path.join(root, entry.name)
+            return unlink(filePath).catch(() => undefined)
+          })
+      )
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT') log.warn('Could not sweep temp files in', root, error)
+    }
+  }
+}
+
 async function bootstrap(): Promise<void> {
   if (booting) return
   booting = true
@@ -117,7 +158,8 @@ async function bootstrap(): Promise<void> {
   const history = new HistoryStore()
   settingsStore = settings
   await Promise.all([settings.init(userDataDir), history.init(userDataDir), cleanupMediaCache(mediaCacheDir)])
-
+  // The source-folder sweep runs async after boot; it must not delay startup.
+  void sweepPartFiles(mediaCacheDir, settings.get().customOutputDir)
   queue = new JobQueue(
     settings,
     history,
@@ -182,7 +224,10 @@ async function bootstrap(): Promise<void> {
     })
     contents.on('will-navigate', (event, url) => {
       const current = contents.getURL()
-      if (url !== current && !url.startsWith('http://localhost:')) {
+      // Dev server URLs are only legitimate in unpackaged builds; packaged
+      // builds load from file:// and must never navigate to any http URL.
+      const devServer = !app.isPackaged && url.startsWith('http://localhost:')
+      if (url !== current && !devServer) {
         event.preventDefault()
       }
     })

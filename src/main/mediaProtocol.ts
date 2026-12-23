@@ -1,6 +1,8 @@
 import { protocol } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 import log from 'electron-log/main'
 
 const tokens = new Map<string, string>()
@@ -33,6 +35,28 @@ export function createMediaUrl(filePath: string): string {
   return `ps-media://audio/${token}`
 }
 
+/** Parses a Range header into a half-open [start, end] byte window. */
+export function parseRangeHeader(
+  range: string | null,
+  total: number
+): { start: number; end: number } | 'invalid' | 'unsatisfiable' | null {
+  if (!range) return null
+  const match = /bytes=(\d*)-(\d*)/.exec(range)
+  if (!match) return 'invalid'
+  const start = match[1] ? Number(match[1]) : 0
+  const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1
+  if (!Number.isFinite(start) || start > end || start >= total) return 'unsatisfiable'
+  return { start, end }
+}
+
+function toWebStream(
+  filePath: string,
+  start: number,
+  end: number
+): ReadableStream<Uint8Array> {
+  return Readable.toWeb(createReadStream(filePath, { start, end })) as ReadableStream<Uint8Array>
+}
+
 export function registerMediaProtocol(): void {
   protocol.handle('ps-media', async (request) => {
     try {
@@ -42,36 +66,35 @@ export function registerMediaProtocol(): void {
       if (!filePath || url.host !== 'audio') {
         return new Response('Not found', { status: 404 })
       }
-      const data = await readFile(filePath)
-      const total = data.length
-      const range = request.headers.get('range')
+      const fileStat = await stat(filePath)
+      const total = fileStat.size
       const commonHeaders = {
         'Content-Type': 'audio/mpeg',
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'no-store'
       }
+      const range = parseRangeHeader(request.headers.get('range'), total)
+      if (range === 'invalid') {
+        return new Response('Invalid range', { status: 416 })
+      }
+      if (range === 'unsatisfiable') {
+        return new Response('Range not satisfiable', {
+          status: 416,
+          headers: { 'Content-Range': `bytes */${total}` }
+        })
+      }
       if (range) {
-        const match = /bytes=(\d*)-(\d*)/.exec(range)
-        if (!match) return new Response('Invalid range', { status: 416 })
-        const start = match[1] ? Number(match[1]) : 0
-        const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1
-        if (!Number.isFinite(start) || start > end || start >= total) {
-          return new Response('Range not satisfiable', {
-            status: 416,
-            headers: { 'Content-Range': `bytes */${total}` }
-          })
-        }
-        const chunk = new Uint8Array(data.subarray(start, end + 1))
-        return new Response(chunk, {
+        const length = range.end - range.start + 1
+        return new Response(toWebStream(filePath, range.start, range.end), {
           status: 206,
           headers: {
             ...commonHeaders,
-            'Content-Range': `bytes ${start}-${end}/${total}`,
-            'Content-Length': String(chunk.length)
+            'Content-Range': `bytes ${range.start}-${range.end}/${total}`,
+            'Content-Length': String(length)
           }
         })
       }
-      return new Response(new Uint8Array(data), {
+      return new Response(toWebStream(filePath, 0, total - 1), {
         status: 200,
         headers: { ...commonHeaders, 'Content-Length': String(total) }
       })

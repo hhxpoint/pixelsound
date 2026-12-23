@@ -1,5 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
+import log from 'electron-log/main'
 import type { AppSettings } from '../../shared/types'
 import { readJson, writeJsonAtomic } from './jsonFile'
 
@@ -56,7 +57,11 @@ export class SettingsStore {
   async update(patch: Partial<AppSettings>): Promise<AppSettings> {
     this.data = sanitize({ ...this.data, ...patch })
     const snapshot = this.get()
-    this.writeChain = this.writeChain.then(() => writeJsonAtomic(this.filePath, this.data))
+    // Chain writes so concurrent updates cannot interleave. A failed disk
+    // write is logged and does not poison later writes in the chain.
+    this.writeChain = this.writeChain
+      .then(() => writeJsonAtomic(this.filePath, this.data))
+      .catch((error) => log.error('Could not persist settings', error))
     await this.writeChain
     for (const listener of this.listeners) listener(snapshot)
     return snapshot

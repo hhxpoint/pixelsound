@@ -215,9 +215,10 @@ async function computePeaks(
     })
     child.stdout.on('data', (chunk: Buffer) => {
       const buffer = carry.length ? Buffer.concat([carry, chunk]) : chunk
-      let offset = 0
-      while (offset + 4 <= buffer.length) {
-        // Decode up to five samples per loop; the audio is already 8 kHz mono.
+      const usable = buffer.length - (buffer.length % 2)
+      // The stream is 8 kHz mono s16le: two bytes per sample. The +2 guard
+      // keeps the final odd byte (if any) in `carry` for the next chunk.
+      for (let offset = 0; offset + 2 <= usable; offset += 2) {
         const amp = Math.abs(buffer.readInt16LE(offset)) / 32768
         const bucket = Math.min(
           bucketCount - 1,
@@ -225,9 +226,8 @@ async function computePeaks(
         )
         if (amp > peaks[bucket]) peaks[bucket] = amp
         sampleIndex += 1
-        offset += 2
       }
-      carry = buffer.subarray(offset)
+      carry = buffer.subarray(usable)
     })
     child.on('error', reject)
     child.on('close', (code) => {

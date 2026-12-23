@@ -11,6 +11,8 @@ function keyOf(filePath: string): string {
   return path.resolve(filePath).toLowerCase()
 }
 
+export { keyOf }
+
 export function chooseOutputDirectory(
   explicitDir: string | null,
   settings: AppSettings,

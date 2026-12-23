@@ -1,4 +1,5 @@
 import path from 'node:path'
+import log from 'electron-log/main'
 import type { HistoryEntry } from '../../shared/types'
 import { MAX_HISTORY_ENTRIES } from '../../shared/constants'
 import { readJson, writeJsonAtomic } from './jsonFile'
@@ -57,7 +58,11 @@ export class HistoryStore {
 
   private async persist(): Promise<void> {
     const snapshot = this.list()
-    this.writeChain = this.writeChain.then(() => writeJsonAtomic(this.filePath, this.entries))
+    // Same chain discipline as SettingsStore: serialize writes, never let a
+    // failed write poison subsequent ones.
+    this.writeChain = this.writeChain
+      .then(() => writeJsonAtomic(this.filePath, this.entries))
+      .catch((error) => log.error('Could not persist history', error))
     await this.writeChain
     for (const listener of this.listeners) listener(snapshot)
   }

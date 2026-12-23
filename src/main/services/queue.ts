@@ -27,7 +27,7 @@ import type {
 } from '../../shared/types'
 import type { SettingsStore } from './settings'
 import type { HistoryStore } from './history'
-import { allocateOutputPath, chooseOutputDirectory, createReservationSet } from './output'
+import { allocateOutputPath, chooseOutputDirectory, createReservationSet, keyOf } from './output'
 import { exportImageFile } from './imagePipeline'
 import {
   ConversionCanceledError,
@@ -132,6 +132,12 @@ export class JobQueue {
       queued: this.items.filter((item) => item.job.status === 'queued').length,
       running: this.items.filter((item) => item.job.status === 'running').length
     }
+  }
+
+  /** Releases a completed/canceled/failed job's output-path reservation. */
+  private releaseReservation(item: InternalJob): void {
+    const outputPath = item.job.outputPath
+    if (outputPath) this.reserved.delete(keyOf(outputPath))
   }
 
   async enqueueImages(request: ImageBatchJobRequest): Promise<number> {
@@ -336,6 +342,7 @@ export class JobQueue {
       item.job.error = message.slice(0, 800)
       item.job.finishedAt = Date.now()
       item.job.detail = item.job.detail.replace(/ · Canceling…$/, '')
+      this.releaseReservation(item)
       this.emitNow()
       await this.addHistory(item, item.job.outputPath ?? '', 'failed', message.slice(0, 400))
     }
@@ -418,6 +425,7 @@ export class JobQueue {
     item.job.finishedAt = Date.now()
     this.successSinceIdle += 1
     this.lastOutput = outputPath
+    this.releaseReservation(item)
     this.emitNow()
     await this.addHistory(item, outputPath, 'completed', null)
   }
@@ -427,6 +435,7 @@ export class JobQueue {
     item.job.progress = 0
     item.job.finishedAt = Date.now()
     item.job.error = null
+    this.releaseReservation(item)
     this.emitNow()
   }
 
