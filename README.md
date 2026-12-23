@@ -138,7 +138,9 @@ flowchart LR
   links.
 
 Read [Architecture](docs/ARCHITECTURE.md) for the full pipeline, IPC contract
-and security model.
+and security model, and [docs/adr/](docs/adr) for the decision records
+behind the image engine, persistence, queue, media protocol and
+no-telemetry stance.
 
 ## Supported formats
 
@@ -174,7 +176,8 @@ Useful scripts:
 | Script | Purpose |
 | --- | --- |
 | `npm run typecheck` | Strict TypeScript checks for main, preload and renderer |
-| `npm test` | 29 tests, including real image/audio conversions |
+| `npm run lint` | ESLint (typescript-eslint + react-hooks), zero-warning gate |
+| `npm test` | 74 tests, including real image/audio conversions |
 | `npm run audit:i18n` | Finds duplicate or missing Chinese translations |
 | `npm run capture` | Builds, runs Electron, generates screenshots end-to-end |
 | `npm run icons` | Regenerates PNG/ICO app icons from `build/icon.svg` |

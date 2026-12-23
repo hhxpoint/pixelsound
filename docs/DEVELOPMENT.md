@@ -223,7 +223,9 @@ additional CI secrets; see `docs/ROADMAP.md`.
 ## Verified state for v0.1.0
 
 - `npm run typecheck` passes for main, preload, renderer, scripts and tests.
-- `npm test` passes 29 tests including all seven audio outputs.
+- `npm test` passes 74 tests including all seven audio outputs and the
+  unit matrices for naming, geometry, validation, queue-adjacent
+  services, conversion arguments and watermark rendering.
 - `npm run audit:i18n` reports zero duplicate or missing strings.
 - The screenshot capture completes and verifies proxy playback.
 - The NSIS installer and portable build are produced from this tree.

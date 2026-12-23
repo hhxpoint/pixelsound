@@ -147,7 +147,8 @@ npm run dist         # NSIS 安装包 + 便携版
 | 脚本 | 用途 |
 | --- | --- |
 | `npm run typecheck` | 主进程、preload、渲染进程严格类型检查 |
-| `npm test` | 29 项测试，包含真实图像/音频转换 |
+| `npm test` | 74 项测试，包含真实图像/音频转换 |
+| `npm run lint` | ESLint 静态检查（零警告门禁） |
 | `npm run audit:i18n` | 检查重复与缺失的中文文案 |
 | `npm run capture` | 构建并启动 Electron，端到端生成截图 |
 | `npm run icons` | 从 `build/icon.svg` 重新生成 PNG/ICO 图标 |

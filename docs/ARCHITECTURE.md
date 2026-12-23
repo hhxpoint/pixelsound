@@ -205,8 +205,10 @@ For each audio source (or video with audio), the main process:
 
 This ensures every accepted input is playable in Chromium, avoids huge base64
 payloads crossing IPC, and makes seeking cheap. The protocol handler implements
-HTTP-style `Range` responses, so the `<audio>` element can seek within the
-proxy.
+HTTP-style `Range` responses over a `createReadStream` (constant memory per
+request, regardless of proxy size), so the `<audio>` element can seek within
+the proxy. Batch probes (`media:probe-images` / `media:probe-audio`) run with
+bounded concurrency (4) so a 500-file drop cannot spike memory.
 
 Preview files live in the OS temp directory. Files older than three days are
 removed at application startup.
@@ -305,12 +307,16 @@ argument array, never through a shell.
 - Packaged builds apply CSP for scripts/styles/images/media/fonts/connections;
   `media-src` includes only `ps-media:`.
 - `ps-media://` URLs are opaque tokens; no arbitrary path is served.
-- External navigation is denied; http(s) links are delegated to the OS browser.
+- External navigation is denied in packaged builds (the dev-server
+  exemption applies only to unpackaged runs); http(s) links are delegated
+  to the OS browser.
 - Window-open requests are denied.
 - Permission requests are denied.
 - DevTools are disabled in packaged builds.
 - Native media processes run with `windowsHide: true`; no shell evaluation.
-- JSON writes are atomic to avoid corrupt settings/history.
+- JSON writes are atomic with a transient-failure retry to avoid corrupt
+  settings/history; interrupted conversions leave `.part-*` files that the
+  startup sweep removes after 24 h.
 - Output name patterns are sanitized and extensions are fixed by the selected
   format.
 
