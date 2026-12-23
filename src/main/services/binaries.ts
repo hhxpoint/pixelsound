@@ -1,11 +1,13 @@
 import { app } from 'electron'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
-
-// The installer packages are plain CommonJS and ship platform binaries.
+// The installer packages are plain CommonJS and ship platform binaries, so
+// they must be loaded through require even though this file is ESM-compiled.
+const require = createRequire(__filename)
 const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg') as { path: string }
 const ffprobeInstaller = require('@ffprobe-installer/ffprobe') as { path: string }
 

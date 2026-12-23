@@ -2,7 +2,6 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import fs from 'node:fs'
 import { stat } from 'node:fs/promises'
 import os from 'node:os'
-import path from 'node:path'
 import log from 'electron-log/main'
 import {
   AUDIO_INPUT_EXTENSIONS,

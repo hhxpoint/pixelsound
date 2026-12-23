@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { stat, unlink } from 'node:fs/promises'
+import { unlink } from 'node:fs/promises'
 import path from 'node:path'
 import log from 'electron-log/main'
 import {

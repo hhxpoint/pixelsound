@@ -70,7 +70,6 @@ import {
   IconButton,
   Input,
   PageHeader,
-  Panel,
   ProgressBar,
   SectionLabel,
   SegmentedControl,
@@ -190,7 +189,6 @@ export default function ImageStudio(): JSX.Element {
   const [exportDir, setExportDir] = useState<string | null>(null)
   const [exportJobId, setExportJobId] = useState<string | null>(null)
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
-  const [historyTick, setHistoryTick] = useState(0)
 
   const past = useRef<ImageRecipe[]>([])
   const future = useRef<ImageRecipe[]>([])
@@ -214,7 +212,6 @@ export default function ImageStudio(): JSX.Element {
         lastPush.current = now
         return updater(previous)
       })
-      setHistoryTick((tick) => tick + 1)
     },
     []
   )
@@ -225,7 +222,6 @@ export default function ImageStudio(): JSX.Element {
     future.current.push(recipe)
     lastPush.current = 0
     setRecipe(previous)
-    setHistoryTick((tick) => tick + 1)
   }, [recipe])
 
   const redo = useCallback(() => {
@@ -234,7 +230,6 @@ export default function ImageStudio(): JSX.Element {
     past.current.push(recipe)
     lastPush.current = 0
     setRecipe(next)
-    setHistoryTick((tick) => tick + 1)
   }, [recipe])
 
   const loadFile = useCallback(
@@ -246,7 +241,6 @@ export default function ImageStudio(): JSX.Element {
         past.current = []
         future.current = []
         lastPush.current = 0
-        setHistoryTick((tick) => tick + 1)
         setFile(metas[0])
         setRecipe(freshRecipe())
         setPreview(null)
@@ -345,8 +339,6 @@ export default function ImageStudio(): JSX.Element {
     return () => {
       cancelled = true
     }
-    // Only framing affects the comparison renderer.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, recipe.rotate, recipe.flipH, recipe.flipV, recipe.crop])
 
   useEffect(() => {

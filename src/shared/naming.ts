@@ -12,6 +12,9 @@ const pad = (value: number, size = 2): string => String(value).padStart(size, '0
 /** Removes characters that are illegal in Windows file names. */
 export function sanitizeFileStem(input: string): string {
   const cleaned = input
+    // Control characters are illegal in Windows file names and are the point
+    // of this expression, so the no-control-regex rule does not apply here.
+    // eslint-disable-next-line no-control-regex
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '')

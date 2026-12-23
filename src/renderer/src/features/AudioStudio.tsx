@@ -54,7 +54,6 @@ import {
   PageHeader,
   Panel,
   SectionLabel,
-  SegmentedControl,
   Select,
   SliderField,
   SwitchRow
