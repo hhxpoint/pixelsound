@@ -34,6 +34,12 @@ import {
 } from './services/binaries'
 import { createMediaUrl } from './mediaProtocol'
 import { isSupportedAudioInput, isSupportedImageInput } from '../shared/validation'
+import { settleWithConcurrency } from '../shared/concurrency'
+
+/** Bound for parallel image/audio probes: sharp/ffprobe each hold
+ * decompressed buffers, so unbounded concurrency over 500 files spikes RSS
+ * into the gigabytes. 4 keeps memory flat while saturating the pipelines. */
+const PROBE_CONCURRENCY = 4
 
 export interface IpcServices {
   settings: SettingsStore
@@ -50,6 +56,16 @@ function assertExistingFile(value: unknown): string {
     throw new Error('The selected file could not be found')
   }
   return value
+}
+
+async function assertExistingFileAsync(value: string): Promise<string> {
+  try {
+    const info = await stat(value)
+    if (!info.isFile()) throw new Error('not a file')
+    return value
+  } catch {
+    throw new Error('The selected file could not be found')
+  }
 }
 
 function assertObject(value: unknown): Record<string, unknown> {
@@ -162,11 +178,17 @@ export function registerIpc(services: IpcServices): void {
   ipcMain.handle('media:probe-images', async (_event, paths: unknown) => {
     if (!Array.isArray(paths)) throw new Error('Invalid image list')
     const unique = [...new Set(paths.filter((item): item is string => typeof item === 'string'))]
-      .filter((file) => isSupportedImageInput(file) && fs.existsSync(file))
-      .slice(0, 500)
-    const results = await Promise.allSettled(unique.map((file) => probeImage(file)))
+      .filter((file) => isSupportedImageInput(file))
+    const settled = await settleWithConcurrency(
+      unique.slice(0, 500),
+      PROBE_CONCURRENCY,
+      async (file) => {
+        await assertExistingFileAsync(file)
+        return probeImage(file)
+      }
+    )
     const items: ImageFileMeta[] = []
-    for (const result of results) {
+    for (const result of settled) {
       if (result.status === 'fulfilled') items.push(result.value)
       else log.warn('Image probe failed', result.reason)
     }
@@ -176,13 +198,17 @@ export function registerIpc(services: IpcServices): void {
   ipcMain.handle('media:probe-audio', async (_event, paths: unknown) => {
     if (!Array.isArray(paths)) throw new Error('Invalid audio list')
     const unique = [...new Set(paths.filter((item): item is string => typeof item === 'string'))]
-      .filter((file) => isSupportedAudioInput(file) && fs.existsSync(file))
-      .slice(0, 500)
-    const results = await Promise.allSettled(
-      unique.map((file) => probeAudio(file, getFfprobePath()))
+      .filter((file) => isSupportedAudioInput(file))
+    const settled = await settleWithConcurrency(
+      unique.slice(0, 500),
+      PROBE_CONCURRENCY,
+      async (file) => {
+        await assertExistingFileAsync(file)
+        return probeAudio(file, getFfprobePath())
+      }
     )
     const items: AudioMeta[] = []
-    for (const result of results) {
+    for (const result of settled) {
       if (result.status === 'fulfilled') items.push(result.value)
       else log.warn('Audio probe failed', result.reason)
     }

@@ -338,6 +338,10 @@ export async function renderImagePreview(request: ImageRenderRequest): Promise<I
 
 export async function renderFilterThumbs(sourcePath: string): Promise<FilterThumb[]> {
   const input = await readFile(sourcePath)
+  // Each filter re-decodes `input`; sharp's internal thread pool serializes
+  // the decode work, so the filter count does not multiply resident memory.
+  // This batch is small (8 presets) and thumbnails are tiny — Promise.all is
+  // appropriate here, unlike the 500-item batch probes.
   const results = await Promise.all(
     IMAGE_FILTERS.map(async (preset) => {
       let pipeline = sharp(input, { failOn: 'none' })
