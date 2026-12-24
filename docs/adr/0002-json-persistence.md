@@ -1,6 +1,6 @@
 # ADR 0002 — Persistence: atomic JSON files over SQLite
 
-Status: accepted · Date: 2026-11-29 · Supersedes: none
+Status: accepted (failure-handling consequence amended by ADR 0006) · Date: 2026-11-29 · Supersedes: none
 
 ## Context
 

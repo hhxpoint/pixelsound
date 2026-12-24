@@ -3,6 +3,91 @@
 All notable changes to Pixelsound are documented here. The format follows
 Keep a Changelog; the project uses semantic versioning.
 
+## [0.3.0] — 2026-12-24
+
+### Added
+
+- **Home optical bench (`OpticalBench3D.tsx`)**: a pure-code WebGL1 precision
+  optical instrument — machined collimator with brass rings and glowing
+  aperture, rotary brass stage, flint-glass prism with Fresnel reflections and
+  dispersion, a collimated white beam refracted at entry, dispersed inside
+  the crystal and fanned into a continuous Newton spectrum landing on a
+  spectral strip on the breadboard. Entry/exit refraction is traced with
+  Snell's law (`traceDispersion`, 5 IOR samples 1.50–1.70) shared between
+  TypeScript uniforms and GLSL; prism yaw swings within a bounded range
+  verified free of total-internal-reflection jumps.
+  - Non-blocking shader link via `KHR_parallel_shader_compile`
+    (`COMPLETION_STATUS_KHR` polled every 40 ms, 25 s timeout): UI never
+    blocks on shader compilation, and a pure-code SVG optical blueprint with
+    the same camera projection is shown during linking and kept permanently
+    as fallback when WebGL is unavailable or the context is lost
+    (`data-fallback`).
+  - rAF renders only while Home is the active view and the document is
+    visible; `prefers-reduced-motion` renders a single static frame. No
+    external textures or AI-generated images.
+- **Persistent custom presets (`presets.json`, `PresetStore`, `presets` IPC)**:
+  save, apply and delete named image recipes and audio output options from
+  Image Studio and Audio Studio; stored on disk with change broadcast and
+  verified in packaged smoke tests.
+- **Image Studio workbench**:
+  - After / Before / Split modes with a draggable split wipe and Space
+    press-and-hold to inspect the original.
+  - Live RGB histogram computed from the preview (`shared/histogram.ts`).
+  - Persistent bottom export bar (format, quality, dimensions, destination,
+    primary Export action) and `Send to batch` handoff.
+  - Double-click a tone label to reset it to its default; full-width
+    watermark sliders; custom preset manager.
+- **Batch Convert studio recipe templates**: `options.recipe` passes the
+  Image Studio retouch template (adjustments, geometry, effect, watermark)
+  into a batch via `Send to batch` or an inline attached-recipe card. Batch
+  format, quality, resize, metadata and naming settings remain controlled
+  by the batch recipe. Without a template, watermark stays forced off.
+- **Audio Studio workbench**: 1×/2×/4×/8× waveform zoom with draggable
+  minimap and time ruler, numeric trim fields with fine-step buttons and
+  Set start / Set end from playhead, loop playback within the trim region
+  (`Loop`), and custom audio output presets.
+- Settings reset (`settings:reset`) restores defaults without leaving stale
+  overrides; new tests expanded the suite from 74 to 111 cases (naming/FS
+  hardening, staged persistence, queue, services hardening, formatMedia,
+  histogram and waveform math).
+- ADR 0006 (staged persistence and custom presets) and ADR 0007 (WebGL optical
+  bench with non-blocking link and SVG blueprint fallback).
+
+### Changed
+
+- **Visual system redesigned as a precision optical/acoustic instrument**
+  instead of a generic purple/cyan SaaS dashboard: Obsidian `#0B0C0E` and
+  Porcelain `#F4F3EE` palettes, machined brass accent (`#D9A45B` dark /
+  `#9A6212` light), warm coral image accent and aqua audio accent,
+  self-hosted Instrument Serif, Space Grotesk, Inter and JetBrains Mono
+  fonts (no font CDN), and all UI text at ≥ 10 px. Home HUD and engine
+  telemetry report real state only (IOR and incidence angle from the
+  optical trace, real concurrency settings, real history stats).
+
+### Fixed
+
+- **Staged persistence (`StagedJsonStore`)**: serializes atomic JSON writes
+  with separate `committed`/`desired` snapshots; a failed disk write rejects
+  the caller's promise, rolls `desired` back to `committed` when still the
+  latest revision, notifies no listeners, and never poisons the write chain.
+  Settings and history patches cannot silently diverge from disk or drop
+  concurrent updates. Settings, presets and history IPC handlers perform
+  filesystem work asynchronously.
+- Output temp-file commits use `renameWithRetry` (`EPERM`/`EACCES`/`EBUSY`,
+  5 attempts with backoff) via `fsUtils.ts`; export paths keep enforced
+  format extensions.
+- Output naming sanitizes Windows reserved device basenames (`CON`, `PRN`,
+  `AUX`, `NUL`, `CLOCK$`, `CONIN$`, `CONOUT$`, `COM1`–`COM9`, `LPT1`–`LPT9`)
+  including before extensions, strips trailing dots/spaces, and hardens
+  naming contexts and tokens against prototype-pollution keys and invalid
+  `{index}` values.
+- `ps-media://` Range parsing strictly follows RFC 7233, including
+  suffix-byte ranges (`bytes=-N`); invalid or unsatisfiable ranges return
+  `416` with `Content-Range: bytes */<size>` instead of serving wrong bytes.
+- CI and release workflows enforce `lint`, production `npm audit`, `test`,
+  `audit:i18n` and packaged smoke tests (`presets` round-trip and
+  `settings:reset`).
+
 ## [0.2.0] — 2026-12-24
 
 ### Security

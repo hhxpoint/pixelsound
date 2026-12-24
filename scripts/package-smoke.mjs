@@ -38,11 +38,23 @@ fs.writeFileSync(
   )
 )
 
+const launchEnv = { ...process.env, PIXELSOUND_USER_DATA: userData }
+delete launchEnv.ELECTRON_RUN_AS_NODE
+delete launchEnv.ELECTRON_NO_ATTACH_CONSOLE
+
 const app = await electron.launch({
   executablePath,
   args: [],
-  env: { ...process.env, PIXELSOUND_USER_DATA: userData }
+  env: launchEnv
 })
+
+try {
+  await runSmoke(app)
+} finally {
+  await app.close().catch(() => undefined)
+}
+
+async function runSmoke(app) {
 const page = await app.firstWindow()
 const pageErrors = []
 page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -200,8 +212,26 @@ for (const [label, job] of [
   console.log(`Packaged ${label} export OK (${stat.size} bytes): ${path.basename(job.outputPath)}`)
 }
 
-await app.close()
+const presetCheck = await page.evaluate(async (recipe) => {
+  const saved = await window.pixelsound.presets.saveImage({
+    name: 'Smoke preset',
+    recipe
+  })
+  const listed = await window.pixelsound.presets.list()
+  const target = listed.image.find((item) => item.name === 'Smoke preset')
+  if (!target || saved.image.length !== 1) throw new Error('Preset save/list mismatch')
+  await window.pixelsound.settings.update({ imageConcurrency: 1 })
+  const reset = await window.pixelsound.settings.reset()
+  await window.pixelsound.presets.remove('image', target.id)
+  const after = await window.pixelsound.presets.list()
+  return { resetConcurrency: reset.imageConcurrency, remaining: after.image.length }
+}, imageRecipe)
+if (presetCheck.remaining !== 0) throw new Error('Preset remove failed in packaged build')
+if (!(presetCheck.resetConcurrency >= 1)) throw new Error('Settings reset failed in packaged build')
+console.log('Packaged presets and settings reset IPC OK')
+
 if (pageErrors.length) {
   throw new Error(`Renderer errors: ${pageErrors.join(' | ')}`)
 }
 console.log('Packaged smoke test passed.')
+}

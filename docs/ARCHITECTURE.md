@@ -20,7 +20,7 @@ boundaries exist, and where to change things safely.
 5. **Local-only by default.** No application networking, no accounts, no
    telemetry. External links are explicit and guarded.
 
-Non-goals for v0.1.0: cloud processing, video transcoding, collaborative
+Non-goals for v0.3.0: cloud processing, video transcoding, collaborative
 recipes, auto-update, code signing.
 
 ## 2. Process model
@@ -38,8 +38,9 @@ flowchart TB
   subgraph Main["Electron main"]
     IPC["IPC handlers"]
     Queue["JobQueue"]
-    Settings["SettingsStore"]
-    History["HistoryStore"]
+    Settings["SettingsStore (StagedJsonStore)"]
+    History["HistoryStore (StagedJsonStore)"]
+    Presets["PresetStore (StagedJsonStore)"]
     Image["imagePipeline"]
     Audio["audioPipeline"]
     Media["ps-media protocol"]
@@ -56,6 +57,7 @@ flowchart TB
   Queue --> History
   IPC --> Queue
   IPC --> Settings
+  IPC --> Presets
   IPC --> Media
   Media --> Renderer
 ```
@@ -82,8 +84,11 @@ src/
       imagePipeline.ts       Sharp recipe renderer + probing + filter thumbs
       audioPipeline.ts       probe, proxy/waveform, conversion, progress
       queue.ts               concurrency, cancellation, retry, history
-      settings.ts            persisted app preferences
+      settings.ts            persisted app preferences + reset
       history.ts             persisted output history
+      presets.ts             persisted custom image/audio presets
+      stagedJsonStore.ts     committed/desired staging with rollback
+      fsUtils.ts             renameWithRetry for output commits
       output.ts              collision-safe output allocation
       jsonFile.ts            atomic JSON writes + corruption quarantine
   preload/
@@ -92,7 +97,11 @@ src/
   shared/
     types.ts                 IPC and domain contracts
     constants.ts             formats, presets, defaults
+    presets.ts               custom preset validation / sanitization
     naming.ts                tokens, sanitization, collision suffixes
+    formatMedia.ts           output summary formatting
+    histogram.ts             RGB histogram binning + SVG path math
+    waveformMath.ts          waveform zoom / viewport / trim math
     geometry.ts              normalized crop math
     validation.ts            runtime validation / clamping
   renderer/
@@ -102,6 +111,7 @@ src/
       lib/                   i18n, formatting, file drop helpers
       components/            typography, primitives, chrome, palette
       features/              page-level implementations
+      features/OpticalBench3D.tsx  WebGL prism dispersion + SVG fallback
 ```
 
 ## 4. Image pipeline
@@ -167,8 +177,14 @@ calls `enforceAspect()` with the true source aspect to keep ratio output stable.
 
 - Main preview requests are debounced by ~130 ms; stale responses are ignored
   with a request counter.
-- A second “neutral” render produces the hold-to-compare image with the same
-  frame but zero tone adjustments, no effect and no watermark.
+- A second “neutral” render keeps orientation/crop/resize geometry but zero
+  tone adjustments, no effect and no watermark; it backs After / Before /
+  draggable Split wipe and press-and-hold Space comparison.
+- Live RGB histogram bins the current preview on a `<canvas>` and renders
+  smoothed SVG paths (`shared/histogram.ts`).
+- `Send to batch` hands the current retouch fields (geometry, tone, effect,
+  watermark — not encoding) to Batch Convert as `options.recipe`; when no
+  template is attached, batch watermark stays forced off.
 - Filter thumbnails are rendered at 260×176 with the same color recipe, once
   per selected source, and cached for the session.
 
@@ -270,9 +286,18 @@ stateDiagram-v2
 
 | File | Contents | Strategy |
 | --- | --- | --- |
-| `%APPDATA%/Pixelsound/settings.json` | preferences | atomic write, corrupt-file quarantine |
-| `%APPDATA%/Pixelsound/history.json` | up to 500 entries | atomic write, serialized writes |
+| `%APPDATA%/Pixelsound/settings.json` | preferences | `StagedJsonStore`, atomic write, corrupt-file quarantine |
+| `%APPDATA%/Pixelsound/history.json` | up to 500 entries | `StagedJsonStore`, atomic write, serialized writes |
+| `%APPDATA%/Pixelsound/presets.json` | custom image recipes and audio output presets | `StagedJsonStore`, sanitized on read/write (`shared/presets.ts`) |
 | OS temp `/pixelsound-media` | audio proxies | startup cleanup, session token registry |
+
+`StagedJsonStore` keeps `committed` (last bytes confirmed on disk) separate
+from `desired` (in-memory state including in-flight writes). Callers mutate a
+staged snapshot immediately and commit serially on a promise chain; if the
+disk write rejects, `desired` rolls back to `committed` only when no newer
+revision has been staged, listeners are not notified, and the failure does not
+poison subsequent writes. Settings reset (`settings:reset`) commits defaults
+through the same path.
 
 History stores paths, not copies. Users can delete entries or clear history
 without touching outputs.
@@ -280,7 +305,7 @@ without touching outputs.
 ## 8. IPC and validation
 
 Preload exposes typed namespaces: `window`, `dialog`, `media`, `jobs`, `history`,
-`settings`, `system`. The full contract is in `src/shared/types.ts`.
+`settings`, `presets`, `system`. The full contract is in `src/shared/types.ts`.
 
 Examples:
 
@@ -290,9 +315,10 @@ Examples:
 | `media:probe-images` | metadata + thumbnails |
 | `media:render-preview` | recipe → capped WebP data URL |
 | `media:analyze-audio` | probe + proxy + peaks |
-| `jobs:enqueue-image` / `jobs:enqueue-audio` | enqueue work |
+| `jobs:enqueue-image` / `jobs:enqueue-audio` | enqueue work (`jobs:enqueue-image` accepts `options.recipe`) |
 | `jobs:cancel` / `jobs:retry` / `jobs:clear-finished` | lifecycle |
-| `settings:update` | persist and broadcast preferences |
+| `settings:update` / `settings:reset` | persist and broadcast preferences / restore defaults |
+| `presets:list` / `presets:save-image` / `presets:save-audio` / `presets:remove` | custom preset CRUD with change broadcast |
 | `system:show-item` | reveal output in Explorer |
 
 Runtime validation happens at the boundary: paths must exist, extensions must
@@ -306,7 +332,10 @@ argument array, never through a shell.
 - Preload exposes a small, explicit API; no `ipcRenderer` is exposed.
 - Packaged builds apply CSP for scripts/styles/images/media/fonts/connections;
   `media-src` includes only `ps-media:`.
-- `ps-media://` URLs are opaque tokens; no arbitrary path is served.
+- `ps-media://` URLs are opaque tokens; no arbitrary path is served. Range
+  headers are parsed strictly per RFC 7233 (including `bytes=-N` suffix
+  ranges); malformed or unsatisfiable ranges return `416` with
+  `Content-Range: bytes */<size>`.
 - External navigation is denied in packaged builds (the dev-server
   exemption applies only to unpackaged runs); http(s) links are delegated
   to the OS browser.
@@ -320,19 +349,46 @@ argument array, never through a shell.
 - Output name patterns are sanitized and extensions are fixed by the selected
   format.
 
-## 10. Testing
+## 10. Optical bench rendering (Home)
 
-- Unit tests cover naming, crop transforms/aspect enforcement, audio progress
-  parsing, filter-chain construction and validation clamps.
+`OpticalBench3D.tsx` draws the Home hero instrument in pure-code WebGL1 (no
+textures or external assets): a collimator, brass rotary stage, flint prism
+and Newton spectrum fan on a breadboard.
+
+- Entry/exit refraction uses Snell's law in TypeScript (`traceDispersion`,
+  5 IOR samples 1.50–1.70) to place the spectrum fan and HUD readouts; the
+  GLSL fragment shader shares the camera, prism dimensions and beam vectors
+  with the TypeScript projection used by the SVG blueprint.
+- Shaders compile and link asynchronously via `KHR_parallel_shader_compile`
+  (polled every 40 ms, 25 s timeout) so the renderer main thread never blocks.
+- While linking, when WebGL is unavailable or the context is lost, a pure-code
+  SVG blueprint with the same camera projection is shown (`data-fallback`).
+  The canvas cross-fades in only after its first frame is drawn.
+- `requestAnimationFrame` runs only while Home is the active keep-alive view
+  and the document is visible. `prefers-reduced-motion` renders one static
+  frame with no rAF loop.
+
+## 11. Testing
+
+- 111 automated tests cover naming (including Windows reserved device names and
+  prototype-pollution keys), crop transforms/aspect enforcement, audio progress
+  parsing, filter-chain construction and validation clamps, `StagedJsonStore`
+  commit/rollback ordering, `PresetStore`, `fsUtils` rename retries, queue
+  reservation release, RFC 7233 Range parsing (`mediaProtocol.ts`), formatMedia,
+  histogram and waveform math, plus real Sharp/FFmpeg integrations.
 - Integration tests create real images and a real sine-wave WAV, then exercise
   Sharp preview/export and FFmpeg conversion to all seven formats.
+- CI and release workflows run lint, `npm audit --omit=dev --audit-level=high`,
+  typecheck, `audit:i18n`, tests, a packaged build and `npm run smoke:package`
+  (which verifies presets round-trip and `settings:reset` in the packaged app).
 - The screenshot script launches the real built Electron app, stubs native
   dialogs, performs image export, audio analysis/conversion and batch
-  conversion, and captures the docs screenshots.
+  conversion, waits for `data-fallback === 'false'`, and captures the docs
+  screenshots.
 - TypeScript runs in strict mode across main, preload, renderer, scripts and
   tests.
 
-## 11. Packaging
+## 12. Packaging
 
 - `electron-vite` produces `out/main`, `out/preload`, `out/renderer`.
 - `electron-builder` builds NSIS and portable Windows x64 targets.
@@ -345,15 +401,15 @@ argument array, never through a shell.
 - Native rebuild is disabled: Sharp ships N-API binaries compatible with
   Electron.
 
-## 12. Known limitations
+## 13. Known limitations
 
-- v0.1 targets Windows x64 only.
+- Current release targets Windows x64 only.
 - HEIC/HEIF decode depends on the Sharp/libvips build; JPEG/PNG/WebP/AVIF/TIFF
   are guaranteed.
 - Opus is limited to the libopus legal sample rates.
 - Image previews are capped proxies; extreme zoom shows upscaled preview pixels
   rather than re-rendering the full source.
 - History paths can become stale if the user moves files outside the app.
-- No auto-update, signing or crash reporting service in v0.1.
+- No auto-update, signing or crash reporting service.
 - The bundled FFmpeg is an older GPL build chosen for codec availability and
   offline packaging; a future release should move to a maintained LGPL build.

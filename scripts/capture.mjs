@@ -6,8 +6,10 @@ import { ensureFixtures } from './make-fixtures.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const shots = path.join(root, 'docs', 'screenshots')
-fs.rmSync(shots, { recursive: true, force: true })
 fs.mkdirSync(shots, { recursive: true })
+for (const file of fs.readdirSync(shots)) {
+  if (file.endsWith('.png')) fs.rmSync(path.join(shots, file), { force: true })
+}
 const fixtures = await ensureFixtures()
 const demoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelsound-demo-'))
 const outputDir = path.join(demoRoot, 'Pictures', 'Pixelsound')
@@ -85,8 +87,20 @@ async function screenshot(name) {
   console.log('captured', name)
 }
 
+const VIEW_IDS = {
+  Home: 'home',
+  'Image Studio': 'studio',
+  'Batch Convert': 'batch',
+  'Audio Studio': 'audio',
+  Queue: 'queue',
+  History: 'history',
+  Settings: 'settings'
+}
+
 async function nav(label) {
-  await page.locator('aside').getByRole('button').filter({ hasText: label }).first().click()
+  const view = VIEW_IDS[label]
+  if (!view) throw new Error(`Unknown view label: ${label}`)
+  await page.locator(`button[data-view="${view}"]`).click()
   await settle(400)
 }
 
@@ -104,7 +118,7 @@ await page.getByRole('button', { name: 'Filters', exact: true }).click()
 await page.locator('button').filter({ hasText: 'Vivid' }).first().click()
 await settle(800)
 await page.getByRole('button', { name: 'Watermark', exact: true }).click()
-await page.locator('aside button[role="switch"]').first().click()
+await page.locator('section[aria-hidden="false"] aside button[role="switch"]').first().click()
 await page.getByRole('button', { name: 'Badge', exact: true }).click()
 await settle(300)
 await page.getByTestId('preview-rendering').waitFor({ state: 'hidden', timeout: 30_000 })
@@ -144,8 +158,11 @@ if (!playbackOk) throw new Error('Audio proxy playback failed')
 console.log('audio proxy playback verified')
 await page.getByRole('button', { name: 'Podcast', exact: true }).click()
 await settle(400)
-const endField = page.locator('input[type="number"]').nth(1)
-await endField.fill('30')
+const startField = page.getByTestId('trim-start')
+const endField = page.getByTestId('trim-end')
+await startField.fill('2')
+await startField.press('Tab')
+await endField.fill('12')
 await endField.press('Tab')
 await settle(300)
 const waveformBox = await page.getByTestId('waveform').boundingBox()
@@ -158,7 +175,20 @@ if (waveformBox) {
 await settle(500)
 await screenshot('audio-studio.png')
 
-await page.getByRole('button', { name: /^Convert/ }).click()
+const convertButton = page.getByRole('button', { name: /^Convert/ })
+const convertBox = await convertButton.boundingBox()
+const viewport = await page.evaluate(() => ({
+  width: window.innerWidth,
+  height: window.innerHeight
+}))
+if (
+  !convertBox ||
+  convertBox.y < 0 ||
+  convertBox.y + convertBox.height > viewport.height
+) {
+  throw new Error(`Convert button is not inside the viewport: ${JSON.stringify(convertBox)}`)
+}
+await convertButton.click()
 await page.waitForTimeout(250)
 await screenshot('queue-active.png')
 await page.waitForTimeout(5000)
@@ -192,6 +222,16 @@ await settle(900)
 await screenshot('settings.png')
 
 await nav('Home')
+await page
+  .waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="optical-bench"]')
+        ?.getAttribute('data-fallback') === 'false',
+    undefined,
+    { timeout: 30_000 }
+  )
+  .catch(() => {})
 await settle(900)
 await screenshot('home.png')
 

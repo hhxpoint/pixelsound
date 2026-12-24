@@ -16,21 +16,42 @@ feedback and on what keeps the core reliable.
   dark/light themes, command palette.
 - Real-media integration tests and end-to-end screenshot capture.
 
+## Shipped in v0.2.0
+
+- Electron 41 → 45.8.2 and electron-builder 26.0.20 security upgrades; SHA-pinned
+  GitHub Actions and production dependency audit gates.
+- Bounded batch probing (concurrency 4) and streaming `ps-media://` responses
+  with HTTP Range support.
+- ESLint zero-warning gate, Prettier config and 74-test suite; ADRs 0001–0005.
+
+## Shipped in v0.3.0
+
+- Precision instrument redesign: Obsidian / Porcelain palettes with machined
+  brass accent, self-hosted Instrument Serif / Space Grotesk / Inter / JetBrains
+  Mono fonts and ≥ 10 px text everywhere.
+- WebGL prism dispersion optical bench on Home (Snell-traced spectrum,
+  non-blocking parallel shader link, same-projection SVG blueprint fallback).
+- Staged persistence (`committed`/`desired` snapshots, failed-write rollback)
+  for settings, history and custom presets; persistent custom image and audio
+  presets (`presets.json`).
+- Image Studio After / Before / draggable Split wipe, Space original preview,
+  live RGB histogram, bottom export bar and `Send to batch`.
+- Batch Convert `Apply studio retouch` templates.
+- Audio Studio 1×/2×/4×/8× waveform zoom with minimap and time ruler, numeric
+  fine-step trim fields and loop playback inside the trim region.
+- Hardened output naming (Windows reserved names, prototype keys), RFC 7233
+  Range parsing, retrying output renames and 111 automated tests; ADRs 0006–0007.
+
 ## Next
 
 ### Recipes & batch depth
 
-- Save/load custom image recipes and audio presets per user.
-- Batch apply the current Image Studio recipe (color, filters, watermark).
 - Crop position presets for social formats.
-- Before/after wipe slider in addition to hold-to-compare.
 - Batch CSV naming/manifest export.
 
 ### Audio depth
 
 - Editable title/artist/album tags and cover art for MP3/M4A/FLAC.
-- Waveform zoom and selection playback.
-- Loop preview of the trimmed region.
 - More formats: ALAC, CAF, WavPack, AAC ADTS.
 - Per-file output settings overrides.
 

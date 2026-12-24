@@ -1,13 +1,13 @@
 # User guide
 
 Pixelsound is a local Windows studio for image retouching and audio
-conversion. This guide walks through the shipped v0.1.0 experience. Interface
+conversion. This guide walks through the shipped v0.3.0 experience. Interface
 screenshots use the English interface; the app is fully bilingual (中文 /
 English) and remembers your choice.
 
 ## 1. Install & first launch
 
-1. Download `Pixelsound-0.1.0-Setup.exe` or the portable build from
+1. Download `Pixelsound-0.3.0-Setup.exe` or the portable build from
    [GitHub Releases](https://github.com/hhxpoint/pixelsound/releases/latest).
 2. Verify the SHA-256 checksum published with the release.
 3. Run the app. The installer is per-user and does not require admin rights.

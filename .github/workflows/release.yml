@@ -48,6 +48,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -59,6 +65,9 @@ jobs:
 
       - name: Package installer and portable build
         run: npm run dist
+
+      - name: Packaged smoke test
+        run: npm run smoke:package
 
       - name: Generate SHA-256 checksums
         shell: pwsh

@@ -15,9 +15,11 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint, typecheck, test, build
+    name: Lint, typecheck, test, package smoke
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -46,8 +48,11 @@ jobs:
       - name: Test (unit + real media integration)
         run: npm test
 
-      - name: Build production bundles
-        run: npx electron-vite build
+      - name: Package unpacked build
+        run: npx electron-builder --win --dir --x64
+
+      - name: Packaged smoke test
+        run: npm run smoke:package
 
       - name: Report success
         run: echo "Pixelsound verified on ${{ runner.os }}"

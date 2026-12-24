@@ -220,10 +220,10 @@ additional CI secrets; see `docs/ROADMAP.md`.
 - Commits: imperative, scoped where helpful (e.g. `audio: guard opus sample
   rates`). Keep subjects under ~72 characters.
 
-## Verified state for v0.1.0
+## Verified state for v0.3.0
 
 - `npm run typecheck` passes for main, preload, renderer, scripts and tests.
-- `npm test` passes 74 tests including all seven audio outputs and the
+- `npm test` passes 111 tests including all seven audio outputs and the
   unit matrices for naming, geometry, validation, queue-adjacent
   services, conversion arguments and watermark rendering.
 - `npm run audit:i18n` reports zero duplicate or missing strings.

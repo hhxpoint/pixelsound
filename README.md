@@ -40,43 +40,58 @@ and outputs are never silently overwritten.
 ### Image Studio
 
 - Non-destructive editing with undo/redo and a full-resolution export path.
+- After / Before / draggable Split wipe comparison, plus press-and-hold
+  `Space` to view the original.
+- Live RGB histogram and persistent bottom export bar with output summary.
 - Crop with rule-of-thirds guides, 7 aspect presets and precise pixel readout.
 - 90° rotation, horizontal/vertical flips and crop-aware transforms.
-- Brightness, contrast, saturation, warmth and sharpen controls.
+- Brightness, contrast, saturation, warmth and sharpen controls (double-click
+  a label to reset it to default).
 - 8 filter presets with live thumbnails and mono / sepia treatments.
 - Text watermark with nine positions, size, opacity, color, margin and
   plain/badge styles.
+- Custom named image presets saved to disk (`presets.json`) and reusable
+  across sessions.
+- `Send to batch` hands the current retouch recipe to Batch Convert.
 - JPEG, PNG, WebP, AVIF and TIFF export; quality, long-edge/percent resize and
   EXIF/GPS stripping.
 - Name templates (`{name}`, `{format}`, `{date}`, `{time}`, `{index}`) and
   collision-safe output naming.
-- Hold-to-compare, fit/100%/zoom, checkerboard canvas and live render status.
 
 ### Batch Convert
 
 - Add up to 500 images and convert/resize/optimize them with one recipe.
 - Web, Social, Thumbnails and Archive presets, or tune every parameter.
+- Optional **Apply studio retouch** template from Image Studio (color,
+  filters, geometry, watermark) layered onto batch encoding settings.
 - Queue progress with image concurrency control and safe output naming.
 - Originals are never overwritten; skipped or unreadable files are reported.
 
 ### Audio Studio
 
 - Convert to **MP3, M4A (AAC), WAV, FLAC, OGG (Vorbis), Opus and AIFF**.
-- Interactive waveform with pointer-accurate trim handles and time fields.
-- In-app proxy playback with seeking and trim-aware stopping.
+- Interactive waveform with pointer-accurate trim handles, numeric time
+  fields, fine-step buttons and Set start / Set end from the playhead.
+- Waveform zoom (1×/2×/4×/8×) with minimap viewport and time ruler.
+- Loop playback within the trim region; trim-aware stop and seeking.
 - EBU R128–style loudness normalization to −16 LUFS, plus gain in dB.
 - Bitrate, sample rate, mono/stereo, bit depth and FLAC compression controls.
-- Podcast, Streaming, Lossless and Voice presets.
+- Podcast, Streaming, Lossless and Voice presets, plus persistent custom
+  audio output presets saved to disk.
 - Extract audio directly from video files (MP4, MKV, MOV, WebM, AVI, M4V, FLV,
   3GP and more).
 - Batch queue with FFmpeg concurrency control and cancellable jobs.
 
 ### The studio around the tools
 
+- Home **optical bench**: pure-code WebGL prism dispersion instrument with
+  Snell-traced spectrum fan, non-blocking shader linking, SVG blueprint
+  fallback and static frame under reduced motion.
 - Command palette (`Ctrl K`), keyboard navigation and a custom window chrome.
 - Live job queue, taskbar progress, aggregate completion notifications.
 - Persistent history with search, format filters, quick reveal and cleanup.
-- Bilingual interface (中文 / English), dark and light themes.
+- Bilingual interface (中文 / English), Obsidian dark and Porcelain light
+  themes, self-hosted fonts, brass-accented precision instrument aesthetic.
 - All processing stays on-device; temporary preview proxies are cleaned up
   automatically.
 
@@ -103,8 +118,8 @@ and outputs are never silently overwritten.
 Windows 10/11 x64. Download the latest build from
 [GitHub Releases](https://github.com/hhxpoint/pixelsound/releases/latest):
 
-- **Pixelsound-0.1.0-Setup.exe** — per-user installer, optional install folder.
-- **Pixelsound-0.1.0-Portable.exe** — single executable portable build.
+- **Pixelsound-0.3.0-Setup.exe** — per-user installer, optional install folder.
+- **Pixelsound-0.3.0-Portable.exe** — single executable portable build.
 
 The build is currently **unsigned**, so Windows SmartScreen may show an
 unrecognized-app warning. Verify the SHA-256 checksum published with the
@@ -139,8 +154,8 @@ flowchart LR
 
 Read [Architecture](docs/ARCHITECTURE.md) for the full pipeline, IPC contract
 and security model, and [docs/adr/](docs/adr) for the decision records
-behind the image engine, persistence, queue, media protocol and
-no-telemetry stance.
+behind the image engine, persistence, queue, media protocol, no-telemetry
+stance, staged persistence/custom presets and the WebGL optical bench.
 
 ## Supported formats
 
@@ -177,7 +192,7 @@ Useful scripts:
 | --- | --- |
 | `npm run typecheck` | Strict TypeScript checks for main, preload and renderer |
 | `npm run lint` | ESLint (typescript-eslint + react-hooks), zero-warning gate |
-| `npm test` | 74 tests, including real image/audio conversions |
+| `npm test` | 111 tests, including real image/audio conversions |
 | `npm run audit:i18n` | Finds duplicate or missing Chinese translations |
 | `npm run capture` | Builds, runs Electron, generates screenshots end-to-end |
 | `npm run icons` | Regenerates PNG/ICO app icons from `build/icon.svg` |
@@ -189,15 +204,18 @@ variables, testing strategy and release process.
 ## Privacy
 
 - No network requests are made by the application for processing.
-- Settings and history are stored as plain JSON in `%APPDATA%\Pixelsound`.
+- Settings, history and custom presets are stored as plain JSON in
+  `%APPDATA%\Pixelsound`.
 - Outputs are written only to the folders you choose (or next to the source).
 - Temporary audio previews live in the OS temp directory and are cleaned up.
 - This repository contains no user data, credentials or third-party datasets.
 
 ## Status & roadmap
 
-v0.1.0 is the first public Windows build. Planned directions include saved
-recipe presets, batch watermark/color recipes, audio tag/artwork editing,
+v0.3.0 is the current Windows build. Shipped recently: persistent custom
+presets, batch studio-retouch recipes, split-wipe comparison with histogram,
+audio zoom/loop workbench, and the WebGL optical bench on Home. Planned
+directions include audio tag/artwork editing, curves/white balance,
 additional lossless formats, signed installers, macOS/Linux builds and a
 headless CLI. See [ROADMAP.md](docs/ROADMAP.md); nothing on the roadmap is a
 promise.
