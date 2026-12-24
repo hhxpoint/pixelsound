@@ -35,7 +35,7 @@
     "audit:i18n": "node scripts/audit-i18n.mjs",
     "capture": "npm run build && node scripts/capture.mjs",
     "smoke:package": "node scripts/package-smoke.mjs",
-    "dist": "npm run build && electron-builder --win --x64",
+    "dist": "npm run build && electron-builder --win --x64 --publish never",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "lint": "eslint src --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx}\"",
