@@ -55,7 +55,7 @@ export function BrandMark({
     >
       {glow ? (
         <span
-          className="absolute inset-0 rounded-[30%] bg-accent/30 blur-lg"
+          className="absolute inset-0 rounded-[28%] bg-accent/20 blur-md"
           aria-hidden="true"
         />
       ) : null}
@@ -69,24 +69,30 @@ export function BrandMark({
       >
         <defs>
           <linearGradient id={tile} x1="3" y1="1" x2="37" y2="39" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#1B1E2C" />
-            <stop offset="0.6" stopColor="#0C0E16" />
-            <stop offset="1" stopColor="#080A0F" />
+            <stop stopColor="#22242B" />
+            <stop offset="0.55" stopColor="#14161A" />
+            <stop offset="1" stopColor="#0B0C0E" />
           </linearGradient>
-          <linearGradient id={wave} x1="12" y1="11" x2="28" y2="30" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#B7ADFF" />
-            <stop offset="0.52" stopColor="#7C6CFF" />
-            <stop offset="1" stopColor="#5EEAD4" />
+          <linearGradient id={wave} x1="10" y1="20" x2="27" y2="22" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#F2F1EC" />
+            <stop offset="1" stopColor="#D9A45B" />
           </linearGradient>
         </defs>
-        <rect width="40" height="40" rx="10.5" fill={`url(#${tile})`} />
-        <rect x="0.6" y="0.6" width="38.8" height="38.8" rx="10" stroke="white" strokeOpacity="0.09" strokeWidth="1.2" />
-        <rect x="11.6" y="17.1" width="2.5" height="6.4" rx="1.25" fill={`url(#${wave})`} />
-        <rect x="15.9" y="13" width="2.5" height="14" rx="1.25" fill={`url(#${wave})`} />
-        <rect x="20.2" y="10.3" width="2.5" height="19.4" rx="1.25" fill={`url(#${wave})`} />
-        <rect x="24.5" y="13.7" width="2.5" height="12.6" rx="1.25" fill={`url(#${wave})`} />
-        <rect x="28.8" y="16.9" width="2.5" height="6.8" rx="1.25" fill={`url(#${wave})`} />
-        <circle cx="31.1" cy="10.1" r="1.9" fill="#FF8A66" />
+        <rect width="40" height="40" rx="10" fill={`url(#${tile})`} />
+        <rect x="0.6" y="0.6" width="38.8" height="38.8" rx="9.4" stroke="#F2F1EC" strokeOpacity="0.11" strokeWidth="1.2" />
+        <path
+          d="M20 8.5 L29.8 29.5 H10.2 Z"
+          stroke="#F2F1EC"
+          strokeOpacity="0.78"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+          fill="#F2F1EC"
+          fillOpacity="0.04"
+        />
+        <path d="M2.2 23.4 L14.7 20.8 L25.6 21.5" stroke={`url(#${wave})`} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M25.6 21.5 L37.8 17.2" stroke="#D9A45B" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M25.6 21.5 L37.8 21.5" stroke="#E8835F" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M25.6 21.5 L37.8 25.8" stroke="#4FD1C5" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     </span>
   )
@@ -130,7 +136,7 @@ export function Titlebar(): JSX.Element {
           <span className="font-display text-[13px] font-semibold tracking-[-0.02em] text-ink">
             Pixelsound
           </span>
-          <span className="rounded border border-line/80 bg-raised/70 px-1 py-px font-mono text-[8px] font-semibold uppercase tracking-[0.16em] text-faint">
+          <span className="rounded border border-line/80 bg-raised/70 px-1.5 py-px font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
             Studio
           </span>
         </div>
@@ -224,16 +230,17 @@ function NavItem({
   return (
     <button
       type="button"
+      data-view={view}
       onClick={() => setView(view)}
       className={cn(
         'group relative flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[12px] font-medium transition-all duration-150',
         active
-          ? 'bg-ink/[0.06] text-ink'
-          : 'text-muted hover:bg-ink/[0.035] hover:text-ink'
+          ? 'bg-accent/[0.09] text-ink ring-1 ring-inset ring-accent/20'
+          : 'text-muted hover:bg-ink/[0.04] hover:text-ink'
       )}
     >
       {active ? (
-        <span className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-full bg-accent shadow-[0_0_10px_rgb(var(--c-accent)/0.8)]" />
+        <span className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-r-full bg-accent" />
       ) : null}
       <Icon
         className={cn(
@@ -244,7 +251,7 @@ function NavItem({
       />
       <span className="min-w-0 flex-1 truncate">{t(label)}</span>
       {showBadge ? (
-        <span className="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-accent/15 px-1 font-mono text-[9px] font-semibold text-accent">
+        <span className="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-accent/15 px-1 font-mono text-[10px] font-semibold text-accent">
           {activeJobs}
         </span>
       ) : null}
@@ -259,22 +266,32 @@ export function Sidebar(): JSX.Element {
   const updateSettings = useAppStore((state) => state.updateSettings)
   const toggleTheme = useAppStore((state) => state.toggleTheme)
   const locale = useAppStore((state) => state.locale)
+  const settings = useAppStore((state) => state.settings)
+  const jobs = useJobsStore((state) => state.jobs)
   const theme = useResolvedTheme()
   const version = window.pixelsound.versions.app
+  const runningImage = jobs.filter((job) => job.kind === 'image' && job.status === 'running').length
+  const runningAudio = jobs.filter((job) => job.kind === 'audio' && job.status === 'running').length
+  const busy = runningImage + runningAudio > 0
+  const imageSlots = settings?.imageConcurrency ?? 3
+  const audioSlots = settings?.audioConcurrency ?? 2
 
   return (
-    <aside className="relative z-20 flex w-[236px] shrink-0 flex-col border-r border-line/50 bg-canvas/40">
+    <aside className="relative z-20 flex w-[236px] shrink-0 flex-col border-r border-line/70 bg-canvas/70 backdrop-blur">
       <div className="flex-1 overflow-y-auto px-3 pb-4 pt-4">
         <button
           type="button"
+          data-view="home"
           onClick={() => setView('home')}
           className={cn(
             'group relative flex h-[36px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[12px] font-medium transition-colors',
-            view === 'home' ? 'bg-ink/[0.06] text-ink' : 'text-muted hover:bg-ink/[0.035] hover:text-ink'
+            view === 'home'
+              ? 'bg-accent/[0.09] text-ink ring-1 ring-inset ring-accent/20'
+              : 'text-muted hover:bg-ink/[0.04] hover:text-ink'
           )}
         >
           {view === 'home' ? (
-            <span className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-full bg-accent shadow-[0_0_10px_rgb(var(--c-accent)/0.8)]" />
+            <span className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-r-full bg-accent" />
           ) : null}
           <LayoutDashboard
             className={cn('h-[15px] w-[15px]', view === 'home' ? 'text-accent' : 'text-faint')}
@@ -311,38 +328,78 @@ export function Sidebar(): JSX.Element {
         </div>
 
         <div className="mt-6 px-0.5">
-          <div className="relative overflow-hidden rounded-xl border border-line/60 bg-raised/60 p-3">
-            <div className="absolute -right-6 -top-7 h-16 w-16 rounded-full bg-pos/10 blur-2xl" />
+          <div className="relative overflow-hidden rounded-xl border border-line/80 bg-surface/80 p-3">
             <div className="flex items-center gap-2">
               <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pos opacity-50" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-pos" />
+                {busy ? (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+                ) : null}
+                <span className={cn('relative inline-flex h-1.5 w-1.5 rounded-full', busy ? 'bg-accent' : 'bg-pos')} />
               </span>
-              <span className="text-[10.5px] font-semibold text-ink">{t('On-device engine')}</span>
+              <span className="text-[11px] font-semibold text-ink">{t('On-device engine')}</span>
+              <span className="ml-auto font-mono text-[10px] text-faint">
+                {runningImage + runningAudio}
+              </span>
             </div>
-            <p className="mt-1.5 text-[9.5px] leading-relaxed text-faint">
+            <div className="mt-2.5 space-y-1.5 font-mono text-[10px]">
+              <div className="flex items-center gap-2">
+                <span className="w-7 text-faint">IMG</span>
+                <div className="flex flex-1 gap-0.5">
+                  {Array.from({ length: imageSlots }, (_, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        'h-1.5 flex-1 rounded-[1px]',
+                        i < runningImage ? 'bg-imageaccent' : 'bg-stripe'
+                      )}
+                    />
+                  ))}
+                </div>
+                <span className="w-7 text-right text-muted">
+                  {runningImage}/{imageSlots}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-7 text-faint">AUD</span>
+                <div className="flex flex-1 gap-0.5">
+                  {Array.from({ length: audioSlots }, (_, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        'h-1.5 flex-1 rounded-[1px]',
+                        i < runningAudio ? 'bg-audioaccent' : 'bg-stripe'
+                      )}
+                    />
+                  ))}
+                </div>
+                <span className="w-7 text-right text-muted">
+                  {runningAudio}/{audioSlots}
+                </span>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center gap-1 border-t border-line/60 pt-2 text-[10px] text-faint">
+              <LockKeyhole className="h-2.5 w-2.5 shrink-0" />
               {t('No uploads. No tracking.')}
-            </p>
-            <div className="mt-2 flex items-center gap-1 font-mono text-[8.5px] uppercase tracking-[0.08em] text-faint/70">
-              <LockKeyhole className="h-2.5 w-2.5" />
-              Sharp · FFmpeg · Local
             </div>
           </div>
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-line/50 p-3">
+      <div className="shrink-0 border-t border-line/70 bg-surface/40 p-3">
         <button
           type="button"
+          data-view="settings"
           onClick={() => setView('settings')}
           className={cn(
             'group flex h-[32px] w-full items-center gap-2.5 rounded-lg px-2.5 text-[11.5px] font-medium transition-colors',
-            view === 'settings' ? 'bg-ink/[0.06] text-ink' : 'text-muted hover:bg-ink/[0.035] hover:text-ink'
+            view === 'settings'
+              ? 'bg-accent/[0.09] text-ink ring-1 ring-inset ring-accent/20'
+              : 'text-muted hover:bg-ink/[0.035] hover:text-ink'
           )}
         >
           <Settings className={cn('h-[15px] w-[15px]', view === 'settings' ? 'text-accent' : 'text-faint')} strokeWidth={1.7} />
           {t('Settings')}
-          <span className="ml-auto font-mono text-[9px] text-faint">v{version || '0.1.0'}</span>
+          <span className="ml-auto font-mono text-[10px] text-faint">v{version}</span>
         </button>
 
         <div className="mt-1.5 flex items-center gap-1 px-1">
@@ -351,7 +408,7 @@ export function Sidebar(): JSX.Element {
               type="button"
               onClick={() => void updateSettings({ language: 'zh' })}
               className={cn(
-                'flex h-5 items-center rounded px-1.5 text-[9.5px] font-medium transition-colors',
+                'flex h-5 items-center rounded px-1.5 text-[10px] font-medium transition-colors',
                 locale === 'zh' ? 'bg-ink/[0.07] text-ink' : 'text-faint hover:text-muted'
               )}
             >
@@ -361,7 +418,7 @@ export function Sidebar(): JSX.Element {
               type="button"
               onClick={() => void updateSettings({ language: 'en' })}
               className={cn(
-                'flex h-5 items-center rounded px-1.5 text-[9.5px] font-medium transition-colors',
+                'flex h-5 items-center rounded px-1.5 text-[10px] font-medium transition-colors',
                 locale === 'en' ? 'bg-ink/[0.07] text-ink' : 'text-faint hover:text-muted'
               )}
             >
@@ -393,9 +450,9 @@ export function Sidebar(): JSX.Element {
             </Tip>
           </div>
         </div>
-        <div className="mt-1.5 flex items-center gap-1.5 px-1 text-[8.5px] text-faint/60">
-          <Sparkles className="h-2.5 w-2.5" />
-          <span>{t('Studio · Build 0.1')}</span>
+        <div className="mt-2 flex items-center gap-1.5 px-1 font-mono text-[10px] text-faint">
+          <Sparkles className="h-2.5 w-2.5 text-accent/80" />
+          <span>v{version} · MIT</span>
         </div>
       </div>
     </aside>
@@ -449,15 +506,16 @@ export function CommandPalette(): JSX.Element | null {
       setView('audio')
       setTimeout(() => window.dispatchEvent(new Event('ps:import-audio')), 80)
     }
+    const mod = window.pixelsound.platform === 'darwin' ? '⌘' : 'Ctrl'
     return [
-      { id: 'home', label: t('Home'), group: t('Navigation'), icon: LayoutDashboard, shortcut: 'Ctrl 1', run: navigate('home') },
-      { id: 'studio', label: t('Image Studio'), group: t('Navigation'), icon: SlidersHorizontal, shortcut: 'Ctrl 2', run: navigate('studio') },
-      { id: 'batch', label: t('Batch Convert'), group: t('Navigation'), icon: Layers3, shortcut: 'Ctrl 3', run: navigate('batch') },
-      { id: 'audio', label: t('Audio Studio'), group: t('Navigation'), icon: AudioWaveform, shortcut: 'Ctrl 4', run: navigate('audio') },
-      { id: 'queue', label: t('Queue'), group: t('Navigation'), icon: ListChecks, shortcut: 'Ctrl 5', run: navigate('queue') },
-      { id: 'history', label: t('History'), group: t('Navigation'), icon: History, shortcut: 'Ctrl 6', run: navigate('history') },
-      { id: 'settings', label: t('Settings'), group: t('Navigation'), icon: Settings, shortcut: 'Ctrl 7', run: navigate('settings') },
-      { id: 'open-image', label: t('Open an image'), group: t('Actions'), icon: ImageIcon, shortcut: 'Ctrl O', run: openImage },
+      { id: 'home', label: t('Home'), group: t('Navigation'), icon: LayoutDashboard, shortcut: `${mod} 1`, run: navigate('home') },
+      { id: 'studio', label: t('Image Studio'), group: t('Navigation'), icon: SlidersHorizontal, shortcut: `${mod} 2`, run: navigate('studio') },
+      { id: 'batch', label: t('Batch Convert'), group: t('Navigation'), icon: Layers3, shortcut: `${mod} 3`, run: navigate('batch') },
+      { id: 'audio', label: t('Audio Studio'), group: t('Navigation'), icon: AudioWaveform, shortcut: `${mod} 4`, run: navigate('audio') },
+      { id: 'queue', label: t('Queue'), group: t('Navigation'), icon: ListChecks, shortcut: `${mod} 5`, run: navigate('queue') },
+      { id: 'history', label: t('History'), group: t('Navigation'), icon: History, shortcut: `${mod} 6`, run: navigate('history') },
+      { id: 'settings', label: t('Settings'), group: t('Navigation'), icon: Settings, shortcut: `${mod} 7`, run: navigate('settings') },
+      { id: 'open-image', label: t('Open an image'), group: t('Actions'), icon: ImageIcon, shortcut: `${mod} O`, run: openImage },
       { id: 'add-images', label: t('Add images'), group: t('Actions'), icon: Layers3, run: addImages },
       { id: 'open-audio', label: t('Open audio or video'), group: t('Actions'), icon: AudioWaveform, run: openAudio },
       { id: 'theme', label: t('Toggle theme'), group: t('Actions'), icon: Palette, run: toggleTheme },
@@ -576,7 +634,7 @@ export function CommandPalette(): JSX.Element | null {
                     />
                     <span className="flex-1 truncate">{command.label}</span>
                     {command.shortcut ? (
-                      <span className="font-mono text-[9px] text-faint/80">{command.shortcut}</span>
+                      <span className="font-mono text-[10px] text-faint/80">{command.shortcut}</span>
                     ) : null}
                     {index === activeIndex ? (
                       <ChevronRight className="h-3 w-3 text-accent" />
@@ -587,7 +645,7 @@ export function CommandPalette(): JSX.Element | null {
             })
           )}
         </div>
-        <div className="flex items-center justify-between border-t border-line/60 px-4 py-2 text-[9.5px] text-faint">
+        <div className="flex items-center justify-between border-t border-line/60 px-4 py-2 text-[10px] text-faint">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <Kbd>↑</Kbd>

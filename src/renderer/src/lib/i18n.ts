@@ -455,7 +455,38 @@ const zh: Record<string, string> = {
   'Codecs built in': '内置编解码',
   'FFmpeg handles seven output formats locally.': 'FFmpeg 在本机处理七种输出格式。',
   'Opus always resamples to 48 kHz.': 'Opus 始终重采样为 48 kHz。',
-  'Extension': '扩展名'
+  'Extension': '扩展名',
+  'Could not delete preset': '无法删除预设',
+  'Could not save preset': '无法保存预设',
+  'Custom presets': '自定义预设',
+  'Delete preset': '删除预设',
+  'Double-click a label to reset. Color edits apply at full resolution on export.': '双击标签可复位参数。调色将在导出时按原始分辨率应用。',
+  'Double-click to reset': '双击标签复位',
+  'Exports run in the background queue. You can queue another export immediately.': '导出在后台队列中运行，无需等待即可连续提交新导出。',
+  'Hold Space to view original': '按住 Space 查看原图',
+  'Preset applied': '已应用预设',
+  'Preset name': '预设名称',
+  'Preset saved': '预设已保存',
+  'RGB histogram': 'RGB 直方图',
+  'Retouch recipe sent to batch': '修图配方已发送到批量转换',
+  'Save preset': '保存预设',
+  'Send current retouch recipe to Batch Convert': '将当前修图配方作为模板发送到批量转换',
+  'Send to batch': '发送到批量',
+  Split: '分屏对比',
+  'Drag handles or use the playhead to trim.': '拖动波形手柄，或在播放头处设为起终点。',
+  Loop: '循环',
+  'Pan track': '平移视图',
+  'Set end': '设为终点',
+  'Set start': '设为起点',
+  Trimmed: '已裁剪',
+  'Video source': '视频源',
+  'Apply studio retouch': '应用工作室修图配方',
+  'Drop more images here': '继续拖入图片',
+  'Files are appended to the list above.': '新文件会追加到上方列表。',
+  'Studio retouch recipe attached': '已附加工作室修图配方',
+  'It will be applied to images you add.': '添加图片后会自动应用该修图配方。',
+  'Format, quality, resize and metadata follow batch settings.': '格式、质量、尺寸与元数据以本页批量设置为准。',
+  'Watermark off by default': '未启用水印（可在工作室开启后作为模板发送）'
 }
 
 export type TFn = (key: string, vars?: Record<string, string | number>) => string
@@ -467,7 +498,7 @@ export function useT(): TFn {
       const template = locale === 'zh' ? zh[key] ?? key : key
       if (!vars) return template
       return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-        name in vars ? String(vars[name]) : match
+        Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
       )
     },
     [locale]
@@ -478,7 +509,7 @@ export function translate(locale: 'zh' | 'en', key: string, vars?: Record<string
   const template = locale === 'zh' ? zh[key] ?? key : key
   if (!vars) return template
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    name in vars ? String(vars[name]) : match
+    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
   )
 }
 

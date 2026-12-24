@@ -35,7 +35,7 @@ function EntryRow({ entry }: { entry: HistoryEntry }): JSX.Element {
   return (
     <div
       className={cn(
-        'grid grid-cols-[minmax(0,1fr)_72px_90px_92px] items-center gap-3 px-4 py-3 transition-colors hover:bg-ink/[0.018] md:grid-cols-[minmax(0,1fr)_minmax(150px,0.7fr)_72px_96px_112px_54px]'
+        'grid grid-cols-[minmax(0,1fr)_76px_90px_92px] items-center gap-3 px-4 py-3 transition-colors hover:bg-ink/[0.018] md:grid-cols-[minmax(0,1fr)_minmax(150px,0.7fr)_84px_96px_112px_54px]'
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -55,26 +55,25 @@ function EntryRow({ entry }: { entry: HistoryEntry }): JSX.Element {
         </div>
         <div className="min-w-0">
           <div className="truncate text-[11px] font-medium text-ink">{entry.sourceName}</div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[8.5px] text-faint">
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-faint">
             <span className="font-mono uppercase">{entry.format || '—'}</span>
             <span className="h-2 w-px bg-line/70" />
             <span className="truncate">{entry.detail}</span>
           </div>
           {entry.status === 'failed' && entry.error ? (
-            <div className="mt-1 truncate text-[8.5px] text-neg/85">{entry.error}</div>
+            <div className="mt-1 truncate text-[10px] text-neg/85">{entry.error}</div>
           ) : null}
         </div>
       </div>
       <div className="hidden min-w-0 md:block">
-        <div className="truncate font-mono text-[8.5px] text-faint" title={entry.outputPath || entry.sourcePath}>
+        <div className="truncate font-mono text-[10px] text-faint" title={entry.outputPath || entry.sourcePath}>
           {entry.outputPath ? shortPath(entry.outputPath) : '—'}
         </div>
-        <div className="mt-0.5 text-[8px] text-faint/70">{entry.status === 'completed' ? t('Completed') : t('Failed')}</div>
       </div>
       <div className="text-right">
         <span
           className={cn(
-            'inline-flex h-5 items-center rounded border px-1.5 text-[9px] font-semibold',
+            'inline-flex h-5 items-center rounded border px-1.5 text-[10px] font-semibold',
             entry.status === 'completed'
               ? 'border-pos/20 bg-pos/[0.07] text-pos'
               : 'border-neg/20 bg-neg/[0.07] text-neg'
@@ -83,10 +82,10 @@ function EntryRow({ entry }: { entry: HistoryEntry }): JSX.Element {
           {entry.status === 'completed' ? t('Completed') : t('Failed')}
         </span>
       </div>
-      <div className="text-right font-mono text-[9px] text-muted">
+      <div className="text-right font-mono text-[10px] text-muted">
         {formatBytes(entry.outputSize ?? 0)}
       </div>
-      <div className="hidden text-right text-[9px] text-faint md:block">
+      <div className="hidden text-right text-[10px] text-faint md:block">
         {formatRelativeTime(entry.finishedAt, locale)}
       </div>
       <div className="flex items-center justify-end gap-0.5">
@@ -180,7 +179,7 @@ export default function HistoryPage(): JSX.Element {
                 { value: 'audio', label: t('Audio'), icon: <AudioWaveform className="h-3 w-3" /> }
               ]}
             />
-            <div className="hidden items-center gap-3 border-l border-line/50 pl-3 text-[9px] text-faint lg:flex">
+            <div className="hidden items-center gap-3 border-l border-line/50 pl-3 text-[10px] text-faint lg:flex">
               <Badge>{entries.length}</Badge>
               <span>{formatBytes(totalBytes)}</span>
             </div>
@@ -205,7 +204,7 @@ export default function HistoryPage(): JSX.Element {
                 {['File', 'Output', 'Status', 'Size', 'When', ''].map((label, index) => (
                   <span
                     key={`${label}-${index}`}
-                    className={cn('eyebrow text-[8.5px]', index >= 2 && 'text-right')}
+                    className={cn('eyebrow text-[10px]', index >= 2 && 'text-right')}
                   >
                     {index === 0 ? t('File') : index === 1 ? t('Output') : index === 2 ? t('Status') : index === 3 ? t('Size') : index === 4 ? t('When') : ''}
                   </span>
@@ -220,7 +219,7 @@ export default function HistoryPage(): JSX.Element {
           )}
         </Panel>
         {entries.length > 0 ? (
-          <p className="mt-3 px-1 text-[9px] text-faint">
+          <p className="mt-3 px-1 text-[10px] text-faint">
             {t('Full outputs stay on disk. History only remembers where they are.')}
           </p>
         ) : null}

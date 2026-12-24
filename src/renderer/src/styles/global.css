@@ -4,42 +4,42 @@
 
 @layer base {
   :root {
-    --c-canvas: 7 8 11;
-    --c-surface: 13 15 21;
-    --c-raised: 19 22 32;
-    --c-sunken: 5 6 9;
-    --c-line: 39 43 56;
-    --c-stripe: 28 31 42;
-    --c-ink: 236 238 244;
-    --c-muted: 152 160 179;
-    --c-faint: 99 107 124;
-    --c-accent: 124 108 255;
-    --c-image: 255 138 102;
-    --c-audio: 94 234 212;
-    --c-pos: 74 222 128;
-    --c-warn: 251 191 36;
-    --c-neg: 248 113 113;
+    --c-canvas: 11 12 14;
+    --c-surface: 18 19 23;
+    --c-raised: 24 26 31;
+    --c-sunken: 8 9 11;
+    --c-line: 40 43 51;
+    --c-stripe: 27 29 35;
+    --c-ink: 242 241 236;
+    --c-muted: 168 170 180;
+    --c-faint: 132 136 148;
+    --c-accent: 217 164 91;
+    --c-image: 232 131 95;
+    --c-audio: 79 209 197;
+    --c-pos: 98 207 139;
+    --c-warn: 227 179 75;
+    --c-neg: 240 110 110;
     --titlebar-h: 46px;
     --sidebar-w: 236px;
     color-scheme: dark;
   }
 
   .light {
-    --c-canvas: 244 245 248;
-    --c-surface: 255 255 255;
-    --c-raised: 249 250 252;
-    --c-sunken: 235 237 242;
-    --c-line: 219 223 232;
-    --c-stripe: 240 242 247;
-    --c-ink: 24 27 36;
-    --c-muted: 95 103 120;
-    --c-faint: 139 146 160;
-    --c-accent: 101 82 245;
-    --c-image: 216 91 51;
-    --c-audio: 13 148 136;
-    --c-pos: 22 163 74;
-    --c-warn: 202 138 4;
-    --c-neg: 220 38 38;
+    --c-canvas: 244 243 238;
+    --c-surface: 252 251 248;
+    --c-raised: 247 246 241;
+    --c-sunken: 234 232 224;
+    --c-line: 219 217 207;
+    --c-stripe: 228 226 217;
+    --c-ink: 27 28 32;
+    --c-muted: 84 88 99;
+    --c-faint: 110 115 127;
+    --c-accent: 154 98 18;
+    --c-image: 194 78 43;
+    --c-audio: 12 124 112;
+    --c-pos: 22 128 62;
+    --c-warn: 154 103 0;
+    --c-neg: 200 38 38;
     color-scheme: light;
   }
 
@@ -155,15 +155,16 @@
   }
 
   .title-display {
-    font-family: 'Space Grotesk Variable', 'Inter Variable', 'Microsoft YaHei UI', sans-serif;
-    letter-spacing: -0.035em;
+    font-family: 'Space Grotesk Variable', 'Inter Variable', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+    letter-spacing: -0.03em;
+  }
+
+  .font-editorial {
+    font-family: 'Instrument Serif', Georgia, 'Songti SC', 'Microsoft YaHei UI', serif;
   }
 
   .text-gradient {
-    background: linear-gradient(105deg, rgb(var(--c-ink)) 10%, rgb(var(--c-accent)) 55%, rgb(var(--c-audio)) 105%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: rgb(var(--c-ink));
   }
 
   .btn-press {
@@ -268,8 +269,8 @@
     font-size: 11.5px;
   }
   .ps-toast [data-button] {
-    background: rgb(var(--c-accent));
-    color: white;
+    background: rgb(var(--c-ink));
+    color: rgb(var(--c-canvas));
     border-radius: 8px;
     font-size: 11px;
     font-weight: 600;
@@ -291,26 +292,28 @@
     z-index: 0;
     pointer-events: none;
     background:
-      radial-gradient(1000px 560px at 12% -10%, rgb(var(--c-accent) / 0.17), transparent 62%),
-      radial-gradient(760px 460px at 106% 6%, rgb(var(--c-audio) / 0.08), transparent 60%),
-      radial-gradient(860px 620px at 55% 118%, rgb(var(--c-image) / 0.055), transparent 60%);
+      radial-gradient(1100px 600px at 18% -16%, rgb(var(--c-accent) / 0.045), transparent 62%),
+      linear-gradient(rgb(var(--c-line) / 0.16) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--c-line) / 0.16) 1px, transparent 1px);
+    background-size: 100% 100%, 36px 36px, 36px 36px;
+    mask-image: radial-gradient(1200px 800px at 30% 0%, black 20%, transparent 85%);
   }
   .light .ambient-bg {
     background:
-      radial-gradient(1000px 560px at 12% -10%, rgb(var(--c-accent) / 0.12), transparent 62%),
-      radial-gradient(760px 460px at 106% 6%, rgb(var(--c-audio) / 0.09), transparent 60%),
-      radial-gradient(860px 620px at 55% 118%, rgb(var(--c-image) / 0.06), transparent 60%);
+      radial-gradient(1100px 600px at 18% -16%, rgb(var(--c-accent) / 0.05), transparent 62%),
+      linear-gradient(rgb(var(--c-line) / 0.28) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--c-line) / 0.28) 1px, transparent 1px);
+    background-size: 100% 100%, 36px 36px, 36px 36px;
   }
   .ambient-bg::after {
     content: '';
     position: absolute;
     inset: 0;
-    opacity: 0.05;
+    opacity: 0.025;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
-    mix-blend-mode: overlay;
   }
   .light .ambient-bg::after {
-    opacity: 0.035;
+    opacity: 0.018;
   }
 
   .sort-chip-active {

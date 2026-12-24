@@ -9,17 +9,17 @@ import {
   History,
   ImagePlus,
   Layers3,
-  Play,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Waves
 } from 'lucide-react'
 import type { AppView } from '@shared/types'
-import { useAppStore, useHistoryStore, useJobsStore } from '../stores'
+import { useAppStore, useHistoryStore, useJobsStore, useResolvedTheme } from '../stores'
 import { useT } from '../lib/i18n'
 import { formatBytes, formatRelativeTime, shortPath } from '../lib/format'
 import { cn } from '../lib/cn'
+import OpticalBench3D, { OPTICAL_META } from './OpticalBench3D'
 import {
   Badge,
   Button,
@@ -30,101 +30,6 @@ import {
   PageHeader,
   Panel
 } from '../components/primitives'
-
-function HeroArt(): JSX.Element {
-  const bars = [18, 34, 52, 28, 68, 44, 82, 58, 96, 42, 72, 30, 60, 38, 76, 22, 48, 32, 58, 24, 40, 16, 30, 12]
-  return (
-    <div className="relative hidden h-[272px] select-none lg:block">
-      <div className="absolute left-2 top-3 w-[290px] -rotate-[4.5deg] overflow-hidden rounded-2xl border border-white/10 bg-[#0c0e15] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
-        <div className="relative h-[168px] overflow-hidden">
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,#1A1D30_0%,#343252_40%,#7A536B_64%,#DA886C_82%,#191C28_100%)]" />
-          <div className="absolute left-[62%] top-[26%] h-12 w-12 rounded-full bg-[#FFD9A1]/90 blur-[1px]" />
-          <div className="absolute left-[48%] top-[22%] h-16 w-16 rounded-full bg-[#FFC27A]/30 blur-xl" />
-          <div className="absolute -left-[8%] top-[52%] h-[72px] w-[70%] -skew-y-[13deg] rounded-t-[100%] bg-[linear-gradient(180deg,#4A4058,#262838)]" />
-          <div className="absolute -right-[12%] top-[46%] h-[86px] w-[72%] skew-y-[9deg] rounded-t-[100%] bg-[linear-gradient(180deg,#332F45,#151722)]" />
-          <div className="absolute inset-x-0 bottom-0 h-[48px] bg-[linear-gradient(180deg,rgba(24,26,38,0.1),#171923)]" />
-          <div className="absolute inset-x-0 bottom-[46px] h-px bg-white/15" />
-          <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-md border border-white/10 bg-black/25 px-1.5 py-0.5 font-mono text-[7px] uppercase tracking-[0.12em] text-white/80 backdrop-blur-sm">
-            <ImagePlus className="h-2 w-2" />
-            Lumen_04.raw
-          </div>
-          <div className="pointer-events-none absolute inset-3 border border-white/20">
-            {[
-              'left-0 top-0 border-l border-t',
-              'right-0 top-0 border-r border-t',
-              'left-0 bottom-0 border-l border-b',
-              'right-0 bottom-0 border-r border-b'
-            ].map((position) => (
-              <span key={position} className={cn('absolute h-3 w-3 border-white/80', position)} />
-            ))}
-          </div>
-          <div className="absolute bottom-3 left-3 rounded-md border border-white/10 bg-black/35 px-2 py-1 backdrop-blur-sm">
-            <div className="font-mono text-[8px] tracking-[0.08em] text-white/90">4096 × 2732</div>
-          </div>
-          <div className="absolute bottom-3 right-3 flex gap-1">
-            <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[7px] text-white/70">RAW</span>
-            <span className="rounded bg-[#FF8A66]/20 px-1.5 py-0.5 font-mono text-[7px] text-[#FFB39B]">18.2 MB</span>
-          </div>
-        </div>
-        <div className="flex items-center justify-between border-t border-white/[0.06] px-3 py-2">
-          <div>
-            <div className="text-[9.5px] font-medium text-white/90">Golden hour / study 04</div>
-            <div className="mt-0.5 font-mono text-[7.5px] text-white/35">Capture · 2026</div>
-          </div>
-          <div className="flex gap-1">
-            {['--', '--', '--'].map((tone, index) => (
-              <span
-                key={index}
-                className="h-3.5 w-3.5 rounded-full border border-white/20"
-                style={{ background: ['#D98A6A', '#5F5876', '#262A38'][index] }}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div
-        className="absolute bottom-0 right-0 w-[264px] rotate-[2.5deg] overflow-hidden rounded-2xl border border-line/80 bg-surface/95 p-3 shadow-[0_26px_70px_-26px_rgba(0,0,0,0.85)] backdrop-blur-xl"
-        style={{ animation: 'floaty 7s ease-in-out infinite', animationDelay: '400ms' }}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-audioaccent/10 text-audioaccent">
-              <AudioWaveform className="h-3 w-3" />
-            </div>
-            <div>
-              <div className="text-[9.5px] font-semibold text-ink">ambient-drift.wav</div>
-              <div className="font-mono text-[7.5px] text-faint">48 kHz · 24 bit</div>
-            </div>
-          </div>
-          <Badge tone="audio">FLAC</Badge>
-        </div>
-        <div className="mt-3 flex h-[62px] items-center gap-[2px] overflow-hidden mask-fade-r">
-          {bars.map((height, index) => (
-            <span
-              key={index}
-              className="w-[3px] shrink-0 rounded-full bg-gradient-to-t from-audioaccent/25 via-audioaccent/80 to-audioaccent"
-              style={{ height: `${height * 0.6}px`, opacity: 0.45 + (index % 5) * 0.1 }}
-            />
-          ))}
-        </div>
-        <div className="mt-2 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-audioaccent text-[#03231f]">
-              <Play className="ml-0.5 h-2.5 w-2.5 fill-current" />
-            </span>
-            <span className="font-mono text-[8px] text-faint">01:42 / 03:18</span>
-          </div>
-          <span className="font-mono text-[7.5px] text-audioaccent/80">−16 LUFS</span>
-        </div>
-      </div>
-
-      <div className="absolute left-[-6px] top-[-14px] h-20 w-20 rounded-full bg-accent/25 blur-3xl" />
-      <div className="absolute right-4 top-4 h-2 w-2 rounded-full bg-[#FF8A66]/80 shadow-[0_0_16px_4px_rgba(255,138,102,0.25)]" />
-      <div className="absolute left-[240px] top-[34px] h-1 w-1 rounded-full bg-white/50" />
-    </div>
-  )
-}
 
 function Stat({
   icon: Icon,
@@ -152,8 +57,8 @@ function Stat({
       <div className="min-w-0">
         <div className="text-[10px] font-medium text-faint">{label}</div>
         <div className="mt-0.5 flex items-baseline gap-2">
-          <span className="stat-value text-[20px] font-semibold leading-none text-ink">{value}</span>
-          <span className="truncate text-[9px] text-faint">{sub}</span>
+          <span className="font-editorial text-[32px] font-normal leading-none tracking-[-0.01em] text-ink">{value}</span>
+          <span className="truncate text-[10px] text-faint">{sub}</span>
         </div>
       </div>
     </Panel>
@@ -206,7 +111,7 @@ function ToolCard({
         <div className={cn('flex h-9 w-9 items-center justify-center rounded-lg border', styles.icon)}>
           <Icon className="h-4 w-4" strokeWidth={1.7} />
         </div>
-        <span className="font-mono text-[9px] tracking-[0.1em] text-faint/60">{index}</span>
+        <span className="font-mono text-[10px] tracking-[0.1em] text-faint/60">{index}</span>
       </div>
       <div className="relative mt-4">
         <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
@@ -234,6 +139,13 @@ export default function HomePage(): JSX.Element {
   const totalBytes = completed.reduce((sum, entry) => sum + (entry.outputSize ?? 0), 0)
   const activeCount = jobs.filter((job) => ['queued', 'running'].includes(job.status)).length
   const recent = completed.slice(0, 5)
+  const version = window.pixelsound.versions.app
+  const resolvedTheme = useResolvedTheme()
+  const modLabel = window.pixelsound.platform === 'darwin' ? '⌘' : 'Ctrl'
+  const imageSlots = useAppStore((state) => state.settings?.imageConcurrency ?? 3)
+  const audioSlots = useAppStore((state) => state.settings?.audioConcurrency ?? 2)
+  const runningImage = jobs.filter((job) => job.kind === 'image' && job.status === 'running').length
+  const runningAudio = jobs.filter((job) => job.kind === 'audio' && job.status === 'running').length
   const number = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US')
 
   const openImage = () => {
@@ -275,21 +187,24 @@ export default function HomePage(): JSX.Element {
           }
         />
 
-        <div className="relative overflow-hidden rounded-3xl border border-line/70 bg-surface/75 shadow-card">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(1000px_400px_at_10%_-20%,rgb(var(--c-accent)/0.16),transparent_60%),radial-gradient(600px_340px_at_85%_20%,rgb(var(--c-image)/0.09),transparent_60%),radial-gradient(500px_400px_at_60%_120%,rgb(var(--c-audio)/0.07),transparent_60%)]" />
-          <div
-            className="pointer-events-none absolute inset-0 dot-grid opacity-25"
-            style={{ maskImage: 'linear-gradient(110deg, black, transparent 60%)' }}
-          />
-          <div className="relative grid items-center gap-8 px-7 py-8 md:px-9 md:py-10 lg:grid-cols-[minmax(0,1.05fr)_410px]">
-            <div>
-              <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-raised/70 px-2.5 py-1 text-[9.5px] font-medium text-muted">
-                <Sparkles className="h-2.5 w-2.5 text-accent" />
+        <div className="relative overflow-hidden rounded-2xl border border-line/80 bg-surface/85 shadow-card">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_320px_at_18%_0%,rgb(var(--c-accent)/0.08),transparent_65%)]" />
+          <div className="relative grid items-stretch lg:grid-cols-[minmax(0,1fr)_370px] xl:grid-cols-[minmax(0,1fr)_470px]">
+            <div className="px-7 py-8 md:px-9 md:py-10">
+              <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-raised/70 px-2.5 py-1 text-[10.5px] font-medium text-muted">
+                <Sparkles className="h-3 w-3 text-accent" />
                 {t('A studio without the noise')}
                 <span className="mx-1 h-2.5 w-px bg-line" />
-                <span className="font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">v0.1</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">v{version}</span>
               </div>
-              <h2 className="title-display max-w-xl text-[40px] font-semibold leading-[1.03] tracking-[-0.045em] text-ink">
+              <h2
+                className={cn(
+                  'max-w-xl text-balance text-ink',
+                  locale === 'zh'
+                    ? 'font-display text-[32px] font-semibold leading-[1.16] tracking-[-0.02em] xl:text-[36px]'
+                    : 'font-editorial text-[50px] font-normal leading-[1.03] tracking-[-0.015em] xl:text-[54px]'
+                )}
+              >
                 {t('Craft pixels. Shape sound.')}
               </h2>
               <p className="mt-4 max-w-[500px] text-[12px] leading-relaxed text-muted">
@@ -314,22 +229,44 @@ export default function HomePage(): JSX.Element {
                   {t('Convert audio')}
                 </Button>
               </div>
-              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[9.5px] text-faint">
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-3 w-3 text-pos/80" />
+              <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10.5px] text-faint">
+                <span className="flex items-center gap-1.5 whitespace-nowrap">
+                  <ShieldCheck className="h-3.5 w-3.5 text-pos/80" />
                   {t('On-device engine')}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <GithubIcon className="h-3 w-3" />
+                <span className="flex items-center gap-1.5 whitespace-nowrap">
+                  <GithubIcon className="h-3.5 w-3.5" />
                   {t('MIT licensed')}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <Waves className="h-3 w-3 text-audioaccent/80" />
+                <span className="flex items-center gap-1.5 whitespace-nowrap">
+                  <Waves className="h-3.5 w-3.5 text-audioaccent/80" />
                   Sharp · FFmpeg
                 </span>
               </div>
             </div>
-            <HeroArt />
+            <div className={cn('relative min-h-[290px] overflow-hidden border-t border-line/60 lg:border-l lg:border-t-0', resolvedTheme === 'light' ? 'bg-[#F4F3EE]' : 'bg-[#0B0C0E]')}>
+              <OpticalBench3D />
+              <div className="pointer-events-none absolute inset-3 flex flex-col justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
+                <div className="flex items-start justify-between">
+                  <span className="rounded border border-line/70 bg-surface/80 px-1.5 py-0.5 text-muted backdrop-blur-sm">
+                    {`n ${OPTICAL_META.ior.toFixed(3)} · ${OPTICAL_META.incDeg.toFixed(1)}°`}
+                  </span>
+                  <span className="rounded border border-line/70 bg-surface/80 px-1.5 py-0.5 text-muted backdrop-blur-sm">
+                    {activeCount > 0 ? `${activeCount} ${t('Active')}` : 'Optical · Acoustic'}
+                  </span>
+                </div>
+                <div className="flex items-end justify-between">
+                  <span className="rounded border border-line/70 bg-surface/80 px-1.5 py-0.5 text-muted backdrop-blur-sm">
+                    IMG {runningImage}/{imageSlots} · AUD {runningAudio}/{audioSlots}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#F06449]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#E5A84B]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#F4E3BC]" />
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -365,8 +302,8 @@ export default function HomePage(): JSX.Element {
                 {t('Every tool in one quiet place.')}
               </h2>
             </div>
-            <span className="flex items-center gap-1 text-[9.5px] text-faint">
-              <Kbd>Ctrl</Kbd>
+            <span className="flex items-center gap-1 text-[10px] text-faint">
+              <Kbd>{modLabel}</Kbd>
               <Kbd>K</Kbd>
               <span>{t('to jump anywhere')}</span>
             </span>
@@ -450,15 +387,15 @@ export default function HomePage(): JSX.Element {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11.5px] font-medium text-ink">{entry.sourceName}</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-[9.5px] text-faint">
+                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10px] text-faint">
                         <span className="font-mono uppercase text-muted/70">{entry.format}</span>
                         <span className="h-2.5 w-px bg-line/70" />
                         <span className="truncate">{entry.detail}</span>
                       </div>
                     </div>
                     <div className="hidden text-right sm:block">
-                      <div className="font-mono text-[9px] text-faint">{formatBytes(entry.outputSize)}</div>
-                      <div className="mt-0.5 text-[9px] text-faint/70">
+                      <div className="font-mono text-[10px] text-faint">{formatBytes(entry.outputSize)}</div>
+                      <div className="mt-0.5 text-[10px] text-faint/70">
                         {formatRelativeTime(entry.finishedAt, locale)}
                       </div>
                     </div>
@@ -499,21 +436,21 @@ export default function HomePage(): JSX.Element {
             </Panel>
 
             <Panel className="relative overflow-hidden p-5">
-              <div className="absolute inset-x-0 top-0 h-14 bg-[linear-gradient(120deg,rgb(var(--c-accent)/0.12),rgb(var(--c-audio)/0.05),transparent)]" />
+              <div className="absolute inset-x-0 top-0 h-14 bg-[linear-gradient(120deg,rgb(var(--c-accent)/0.1),transparent)]" />
               <div className="relative flex items-center justify-between">
                 <div className="eyebrow">{t('Latest output')}</div>
-                <span className="font-mono text-[8px] text-faint">LOCAL</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">{t('Local')}</span>
               </div>
               {completed[0] ? (
                 <div className="relative mt-3">
                   <div className="truncate text-[12px] font-medium text-ink">{completed[0].sourceName}</div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[9.5px] text-faint">
+                  <div className="mt-1 flex items-center gap-1.5 text-[10px] text-faint">
                     <span className="font-mono uppercase">{completed[0].format}</span>
                     <span>·</span>
                     <span>{formatRelativeTime(completed[0].finishedAt, locale)}</span>
                   </div>
                   <div className="mt-3 flex items-center justify-between rounded-lg border border-line/60 bg-sunken/40 px-2.5 py-2">
-                    <span className="truncate text-[9px] text-faint">{shortPath(completed[0].outputPath)}</span>
+                    <span className="truncate text-[10px] text-faint">{shortPath(completed[0].outputPath)}</span>
                     <FolderOpen className="ml-2 h-3 w-3 shrink-0 text-faint" />
                   </div>
                 </div>
@@ -524,7 +461,7 @@ export default function HomePage(): JSX.Element {
                   </div>
                   <div>
                     <div className="text-[10.5px] font-medium text-muted">{t('No recent output')}</div>
-                    <div className="mt-0.5 text-[9px] text-faint">{t('Your processed files will appear here.')}</div>
+                    <div className="mt-0.5 text-[10px] text-faint">{t('Your processed files will appear here.')}</div>
                   </div>
                 </div>
               )}
@@ -532,7 +469,7 @@ export default function HomePage(): JSX.Element {
           </div>
         </div>
 
-        <div className="mt-8 flex items-center justify-between border-t border-line/40 pt-4 text-[9px] text-faint">
+        <div className="mt-8 flex items-center justify-between border-t border-line/40 pt-4 text-[10px] text-faint">
           <span>{t('Built with Electron, React, Sharp and FFmpeg.')}</span>
           <button
             type="button"

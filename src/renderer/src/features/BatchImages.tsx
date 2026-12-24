@@ -12,10 +12,10 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { ImageBatchOptions, ImageFileMeta } from '@shared/types'
+import type { ImageBatchOptions, ImageFileMeta, ImageRecipe } from '@shared/types'
 import { DEFAULT_IMAGE_BATCH_OPTIONS, IMAGE_FORMATS } from '@shared/constants'
 import { expandPattern, extensionFor, stemOf } from '@shared/naming'
-import { useAppStore } from '../stores'
+import { useAppStore, usePresetsStore } from '../stores'
 import { useT } from '../lib/i18n'
 import { formatBytes, shortPath, stripIpcError } from '../lib/format'
 import { cn } from '../lib/cn'
@@ -66,7 +66,16 @@ export default function BatchImages(): JSX.Element {
   const t = useT()
   const setView = useAppStore((state) => state.setView)
   const settings = useAppStore((state) => state.settings)
+  const studioRecipe = useAppStore((state) => state.studioRecipeForBatch)
+  const studioRecipeLabel = useAppStore((state) => state.studioRecipeLabel)
+  const imagePresets = usePresetsStore((state) => state.snapshot.image)
   const [files, setFiles] = useState<ImageFileMeta[]>([])
+  const [applyRetouch, setApplyRetouch] = useState<boolean>(() =>
+    Boolean(useAppStore.getState().studioRecipeForBatch)
+  )
+  const [templateChoice, setTemplateChoice] = useState<string>(() =>
+    useAppStore.getState().studioRecipeForBatch ? 'studio' : 'none'
+  )
   const [options, setOptions] = useState<ImageBatchOptions>(() => ({
     ...DEFAULT_IMAGE_BATCH_OPTIONS
   }))
@@ -148,6 +157,32 @@ export default function BatchImages(): JSX.Element {
     onDrop: handleDrop
   }
 
+  useEffect(() => {
+    if (studioRecipe) {
+      setTemplateChoice('studio')
+      setApplyRetouch(true)
+    }
+  }, [studioRecipe])
+
+  const resolvedChoice =
+    templateChoice === 'studio'
+      ? studioRecipe
+        ? 'studio'
+        : 'none'
+      : templateChoice.startsWith('preset:')
+        ? imagePresets.some((item) => item.id === templateChoice.slice(7))
+          ? templateChoice
+          : 'none'
+        : 'none'
+
+  const selectedTemplate: ImageRecipe | null =
+    resolvedChoice === 'studio'
+      ? studioRecipe
+      : resolvedChoice.startsWith('preset:')
+        ? imagePresets.find((item) => item.id === resolvedChoice.slice(7))?.recipe ?? null
+        : null
+  const activeTemplate = applyRetouch ? selectedTemplate : null
+
   const startConversion = async () => {
     if (!files.length) return
     if (!options.pattern.trim()) {
@@ -156,9 +191,13 @@ export default function BatchImages(): JSX.Element {
     }
     setStarting(true)
     try {
+      const payload: ImageBatchOptions = {
+        ...options,
+        recipe: activeTemplate ? structuredClone(activeTemplate) : null
+      }
       const count = await window.pixelsound.jobs.enqueueImages({
         paths: files.map((file) => file.path),
-        options
+        options: payload
       })
       toast.success(t('conversion queued', { count }), {
         description: t('Queue will process files in the background.')
@@ -214,7 +253,7 @@ export default function BatchImages(): JSX.Element {
           />
           <div
             className={cn(
-              'relative overflow-hidden rounded-3xl border bg-surface/60 transition-all',
+              'relative overflow-hidden rounded-2xl border bg-surface/60 transition-all',
               dragging
                 ? 'border-accent/70 bg-accent/[0.04] shadow-glow'
                 : 'border-line/70 shadow-card'
@@ -251,11 +290,30 @@ export default function BatchImages(): JSX.Element {
                   {t('Add images')}
                 </Button>
               </div>
+              {studioRecipe ? (
+                <div
+                  data-testid="batch-attached-recipe"
+                  className="mt-5 flex max-w-md items-start gap-3 rounded-xl border border-accent/25 bg-accent/[0.06] px-3.5 py-2.5 text-left"
+                >
+                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-ink">
+                      <span>{t('Studio retouch recipe attached')}</span>
+                      <span className="font-mono text-[10px] text-accent">
+                        {studioRecipeLabel || t('Image Studio')}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">
+                      {t('It will be applied to images you add.')}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               <div className="mt-7 flex flex-wrap justify-center gap-2">
                 {IMAGE_FORMATS.map((format) => (
                   <span
                     key={format.id}
-                    className="rounded-md border border-line/60 bg-sunken/50 px-2 py-1 font-mono text-[8.5px] text-faint"
+                    className="rounded-md border border-line/60 bg-sunken/50 px-2 py-1 font-mono text-[10px] text-faint"
                   >
                     {format.label}
                   </span>
@@ -272,7 +330,7 @@ export default function BatchImages(): JSX.Element {
                       <Check className="h-2.5 w-2.5 text-pos" strokeWidth={3} />
                       {t(title)}
                     </div>
-                    <p className="mt-1 text-[9px] leading-relaxed text-faint">{t(description)}</p>
+                    <p className="mt-1 text-[10px] leading-relaxed text-faint">{t(description)}</p>
                   </div>
                 ))}
               </div>
@@ -327,17 +385,9 @@ export default function BatchImages(): JSX.Element {
               <div className="flex items-center gap-2">
                 <Badge tone="accent">{files.length}</Badge>
                 <span className="text-[11.5px] font-semibold text-ink">{t('Files')}</span>
-                <span className="text-[9.5px] text-faint">· {formatBytes(totalSize)}</span>
+                <span className="text-[10px] text-faint">· {formatBytes(totalSize)}</span>
               </div>
-              <Button
-                variant="soft"
-                size="xs"
-                icon={<ImagePlus className="h-3 w-3" />}
-                onClick={() => void openPicker()}
-                loading={loading}
-              >
-                {t('Add images')}
-              </Button>
+              <span className="font-mono text-[10px] text-faint">{t('Parallel queue')}</span>
             </div>
             <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
               {files.map((file, index) => (
@@ -345,7 +395,7 @@ export default function BatchImages(): JSX.Element {
                   key={file.path}
                   className="group flex h-[60px] items-center gap-3 border-b border-line/40 px-4 last:border-b-0 transition-colors hover:bg-ink/[0.02]"
                 >
-                  <span className="w-5 shrink-0 font-mono text-[8.5px] text-faint/70">
+                  <span className="w-5 shrink-0 font-mono text-[10px] text-faint/70">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-line/60 bg-sunken">
@@ -357,7 +407,7 @@ export default function BatchImages(): JSX.Element {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[11px] font-medium text-ink">{file.name}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[8.5px] text-faint">
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-faint">
                       <span className="uppercase">{file.ext}</span>
                       <span className="h-2 w-px bg-line" />
                       <span>
@@ -380,6 +430,24 @@ export default function BatchImages(): JSX.Element {
                 </div>
               ))}
             </div>
+            <div className="border-t border-line/50 p-3">
+              <button
+                type="button"
+                onClick={() => void openPicker()}
+                className={cn(
+                  'flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-4 text-center transition-all',
+                  dragging
+                    ? 'border-accent/70 bg-accent/[0.06]'
+                    : 'border-line bg-sunken/30 hover:border-accent/50 hover:bg-accent/[0.03]'
+                )}
+              >
+                <ImagePlus className="h-4 w-4 text-accent" strokeWidth={1.8} />
+                <span className="text-[11.5px] font-medium text-ink">{t('Drop more images here')}</span>
+                <span className="text-[10px] text-faint">
+                  {t('Files are appended to the list above.')}
+                </span>
+              </button>
+            </div>
           </Panel>
 
           <div className="sticky top-0">
@@ -387,13 +455,97 @@ export default function BatchImages(): JSX.Element {
               <SectionLabel right={<Sparkles className="h-3 w-3 text-accent/70" />}>
                 {t('Output recipe')}
               </SectionLabel>
+
+              <div className="mb-4 rounded-xl border border-line/70 bg-sunken/35 p-3">
+                <button
+                  type="button"
+                  data-testid="apply-retouch-toggle"
+                  aria-pressed={applyRetouch}
+                  disabled={!selectedTemplate}
+                  onClick={() => setApplyRetouch((value) => !value)}
+                  className={cn(
+                    'flex w-full items-center gap-2 text-left transition-opacity',
+                    selectedTemplate ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                      applyRetouch && selectedTemplate
+                        ? 'border-accent bg-accent text-canvas'
+                        : 'border-line bg-surface'
+                    )}
+                  >
+                    {applyRetouch && selectedTemplate ? (
+                      <Check className="h-3 w-3" strokeWidth={3} />
+                    ) : null}
+                  </span>
+                  <span className="flex-1 text-[11.5px] font-medium text-ink">
+                    {t('Apply studio retouch')}
+                  </span>
+                </button>
+                <div className="mt-2.5">
+                  <Select
+                    value={resolvedChoice}
+                    onValueChange={(value) => {
+                      setTemplateChoice(value)
+                      setApplyRetouch(value !== 'none')
+                    }}
+                    options={[
+                      { value: 'none', label: t('None') },
+                      ...(studioRecipe
+                        ? [
+                            {
+                              value: 'studio',
+                              label: studioRecipeLabel
+                                ? `${t('Image Studio')} · ${studioRecipeLabel}`
+                                : t('Image Studio')
+                            }
+                          ]
+                        : []),
+                      ...imagePresets.map((preset) => ({
+                        value: `preset:${preset.id}`,
+                        label: preset.name
+                      }))
+                    ]}
+                  />
+                </div>
+                {activeTemplate ? (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                    {activeTemplate.adjust.brightness !== 0 ||
+                    activeTemplate.adjust.contrast !== 0 ||
+                    activeTemplate.adjust.saturation !== 0 ||
+                    activeTemplate.adjust.temperature !== 0 ||
+                    activeTemplate.adjust.sharpen !== 0 ||
+                    activeTemplate.effect !== 'none' ? (
+                      <Badge tone="accent">{t('Adjust')}</Badge>
+                    ) : null}
+                    {activeTemplate.rotate !== 0 ||
+                    activeTemplate.crop ||
+                    activeTemplate.flipH ||
+                    activeTemplate.flipV ? (
+                      <Badge tone="accent">{t('Crop')}</Badge>
+                    ) : null}
+                    {activeTemplate.watermark?.enabled ? (
+                      <Badge tone="accent">{t('Watermark')}</Badge>
+                    ) : null}
+                    {!activeTemplate.watermark?.enabled ? (
+                      <span className="text-[10px] text-faint">{t('Watermark off by default')}</span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <p className="mt-2 text-[10px] leading-relaxed text-faint">
+                  {t('Format, quality, resize and metadata follow batch settings.')}
+                </p>
+              </div>
+
               <div className="mb-3 flex flex-wrap gap-1.5">
                 {BATCH_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => patchOptions(preset.values)}
-                    className="rounded-md border border-line/70 bg-sunken/40 px-2 py-1 text-[9.5px] font-medium text-muted transition-colors hover:border-line hover:bg-raised hover:text-ink"
+                    className="rounded-md border border-line/70 bg-sunken/40 px-2 py-1 text-[10px] font-medium text-muted transition-colors hover:border-line hover:bg-raised hover:text-ink"
                   >
                     {t(preset.label)}
                   </button>
@@ -426,6 +578,8 @@ export default function BatchImages(): JSX.Element {
                     value={options.quality}
                     min={40}
                     max={100}
+                    defaultValue={88}
+                    resetHint={t('Double-click to reset')}
                     onChange={(value) => patchOptions({ quality: value })}
                     formatValue={(value) => `${value}`}
                   />
@@ -466,7 +620,7 @@ export default function BatchImages(): JSX.Element {
                         }
                         className="pr-10"
                       />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[9px] text-faint">
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-faint">
                         px
                       </span>
                     </div>
@@ -478,6 +632,8 @@ export default function BatchImages(): JSX.Element {
                         value={options.resizeValue}
                         min={10}
                         max={300}
+                        defaultValue={100}
+                        resetHint={t('Double-click to reset')}
                         onChange={(value) => patchOptions({ resizeValue: value })}
                         formatValue={(value) => `${value}%`}
                       />
@@ -516,7 +672,7 @@ export default function BatchImages(): JSX.Element {
                               : `{${token}}`
                           })
                         }
-                        className="rounded border border-line/60 bg-sunken/50 px-1.5 py-0.5 font-mono text-[8px] text-faint transition-colors hover:border-line hover:text-ink"
+                        className="rounded border border-line/60 bg-sunken/50 px-1.5 py-0.5 font-mono text-[10px] text-faint transition-colors hover:border-line hover:text-ink"
                       >
                         {`{${token}}`}
                       </button>
@@ -533,7 +689,7 @@ export default function BatchImages(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => void chooseFolder()}
-                      className="shrink-0 rounded-md border border-line/70 bg-raised px-2 py-1 text-[9px] font-medium text-muted transition-colors hover:text-ink"
+                      className="shrink-0 rounded-md border border-line/70 bg-raised px-2 py-1 text-[10px] font-medium text-muted transition-colors hover:text-ink"
                     >
                       {t('Choose folder')}
                     </button>
@@ -541,7 +697,7 @@ export default function BatchImages(): JSX.Element {
                       <button
                         type="button"
                         onClick={() => patchOptions({ outputDir: null })}
-                        className="shrink-0 rounded-md px-1.5 py-1 text-[9px] text-faint transition-colors hover:text-ink"
+                        className="shrink-0 rounded-md px-1.5 py-1 text-[10px] text-faint transition-colors hover:text-ink"
                       >
                         {t('Use default')}
                       </button>
@@ -559,7 +715,7 @@ export default function BatchImages(): JSX.Element {
                 >
                   {t('Start conversion')} · {files.length}
                 </Button>
-                <div className="flex items-center justify-center gap-1 text-[9px] text-faint">
+                <div className="flex items-center justify-center gap-1 text-[10px] text-faint">
                   <ListChecks className="h-2.5 w-2.5" />
                   {t('Queue will process files in the background.')}
                 </div>

@@ -28,18 +28,32 @@ module.exports = {
       },
       fontFamily: {
         sans: ['Inter Variable', 'Inter', '"Microsoft YaHei UI"', '"PingFang SC"', 'sans-serif'],
-        display: ['Space Grotesk Variable', 'Space Grotesk', 'Inter Variable', 'sans-serif'],
+        display: [
+          'Space Grotesk Variable',
+          'Space Grotesk',
+          'Inter Variable',
+          '"Microsoft YaHei UI"',
+          '"PingFang SC"',
+          'sans-serif'
+        ],
+        serif: [
+          'Instrument Serif',
+          'Georgia',
+          '"Microsoft YaHei UI"',
+          '"PingFang SC"',
+          'serif'
+        ],
         mono: ['JetBrains Mono Variable', 'JetBrains Mono', 'Consolas', 'monospace']
       },
       borderRadius: {
-        xl: '14px',
-        '2xl': '18px',
-        '3xl': '24px'
+        xl: '10px',
+        '2xl': '12px',
+        '3xl': '16px'
       },
       boxShadow: {
-        card: '0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px -12px rgb(0 0 0 / 0.5)',
-        float: '0 24px 64px -20px rgb(0 0 0 / 0.6), 0 1px 0 0 rgb(255 255 255 / 0.06) inset',
-        glow: '0 0 0 1px rgb(var(--c-accent) / 0.35), 0 12px 40px -12px rgb(var(--c-accent) / 0.45)'
+        card: '0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 10px 28px -20px rgb(0 0 0 / 0.65)',
+        float: '0 28px 72px -24px rgb(0 0 0 / 0.7), 0 1px 0 0 rgb(255 255 255 / 0.05) inset',
+        glow: '0 0 0 1px rgb(var(--c-accent) / 0.3), 0 12px 36px -18px rgb(var(--c-accent) / 0.35)'
       },
       transitionTimingFunction: {
         'out-quint': 'cubic-bezier(0.22, 1, 0.36, 1)'

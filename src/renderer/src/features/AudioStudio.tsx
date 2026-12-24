@@ -9,15 +9,17 @@ import { toast } from 'sonner'
 import {
   ArrowRight,
   AudioWaveform,
+  BookmarkPlus,
   Check,
   FileAudio,
   FolderOpen,
-  ListChecks,
   Loader2,
+  Minus,
   Pause,
   Play,
+  Plus,
+  Repeat,
   RotateCcw,
-  Sparkles,
   Trash2,
   X
 } from 'lucide-react'
@@ -35,11 +37,14 @@ import {
   SAMPLE_RATES
 } from '@shared/constants'
 import { expandPattern, extensionFor, stemOf } from '@shared/naming'
-import { useAppStore } from '../stores'
+import { bitrateLabel, channelMode, sampleRateLabel } from '@shared/formatMedia'
+import { useAppStore, usePresetsStore } from '../stores'
 import { useT } from '../lib/i18n'
 import {
+  clamp,
   formatBytes,
   formatDuration,
+  formatSeconds,
   shortPath,
   stripIpcError
 } from '../lib/format'
@@ -75,15 +80,15 @@ const PRESET_LABELS: Record<string, string> = {
   voice: 'Voice'
 }
 
-function formatShort(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds))
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
+const MIN_TRIM = 0.2
 
 export default function AudioStudio(): JSX.Element {
   const t = useT()
   const setView = useAppStore((state) => state.setView)
   const settings = useAppStore((state) => state.settings)
+  const audioPresets = usePresetsStore((state) => state.snapshot.audio)
+  const saveAudioPreset = usePresetsStore((state) => state.saveAudio)
+  const removePreset = usePresetsStore((state) => state.remove)
   const [entries, setEntries] = useState<AudioEntry[]>([])
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [options, setOptions] = useState<AudioOutputOptions>(() => ({
@@ -93,7 +98,11 @@ export default function AudioStudio(): JSX.Element {
   const [starting, setStarting] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [playing, setPlaying] = useState(false)
+  const [loop, setLoop] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
+  const [presetName, setPresetName] = useState('')
+  const [savingPreset, setSavingPreset] = useState(false)
+  const [activePresetId, setActivePresetId] = useState<string | null>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
   const entriesRef = useRef(entries)
   entriesRef.current = entries
@@ -102,8 +111,10 @@ export default function AudioStudio(): JSX.Element {
   const selectedMeta = selectedEntry?.meta ?? null
   const analysis = selectedEntry?.analysis ?? null
 
-  const patchOptions = (patch: Partial<AudioOutputOptions>) =>
+  const patchOptions = (patch: Partial<AudioOutputOptions>) => {
+    setActivePresetId(null)
     setOptions((previous) => ({ ...previous, ...patch }))
+  }
 
   const ensureAnalysis = useCallback(
     async (path: string) => {
@@ -223,7 +234,8 @@ export default function AudioStudio(): JSX.Element {
     if (selectedPath === path) {
       setSelectedPath(next[Math.min(index, next.length - 1)]?.meta.path ?? null)
     }
-    if (audioRef.current) audioRef.current.pause()
+    audioRef.current?.pause()
+    setPlaying(false)
   }
 
   const setTrim = (trim: AudioTrim | null) => {
@@ -244,14 +256,14 @@ export default function AudioStudio(): JSX.Element {
     const audio = audioRef.current
     if (!audio || !analysis) return
     if (audio.paused) {
-      const trim = selectedEntry?.trim
-      if (trim && (audio.currentTime < trim.start || audio.currentTime >= trim.end - 0.03)) {
-        audio.currentTime = trim.start
+      const currentTrim = selectedEntry?.trim
+      if (currentTrim && (audio.currentTime < currentTrim.start || audio.currentTime >= currentTrim.end - 0.03)) {
+        audio.currentTime = currentTrim.start
       }
       try {
         await audio.play()
       } catch {
-        /* the proxy may still be loading */
+        /* proxy may still be buffering */
       }
     } else {
       audio.pause()
@@ -265,9 +277,9 @@ export default function AudioStudio(): JSX.Element {
     setCurrentTime(seconds)
   }
 
-  const changeFormat = (format: AudioFormat) => {
+  const applyFormatBase = (previous: AudioOutputOptions, format: AudioFormat): AudioOutputOptions => {
     const spec = AUDIO_FORMATS.find((item) => item.id === format)
-    setOptions((previous) => ({
+    return {
       ...previous,
       format,
       sampleRate: format === 'opus' ? 48000 : previous.sampleRate,
@@ -278,11 +290,60 @@ export default function AudioStudio(): JSX.Element {
             : spec.bitrates[Math.floor(spec.bitrates.length / 2)]
           : previous.bitrate,
       bitDepth: spec?.bitDepths?.[spec.bitDepths.length - 1] ?? previous.bitDepth
-    }))
+    }
   }
 
-  const applyPreset = (values: Partial<AudioOutputOptions>) => {
-    setOptions((previous) => ({ ...previous, ...values }))
+  const changeFormat = (format: AudioFormat) => {
+    setActivePresetId(null)
+    setOptions((previous) => applyFormatBase(previous, format))
+  }
+
+  const applyBuiltInPreset = (values: Partial<AudioOutputOptions>) => {
+    setActivePresetId(null)
+    setOptions((previous) => {
+      const base = values.format ? applyFormatBase(previous, values.format) : previous
+      return { ...base, ...values }
+    })
+  }
+
+  const applyCustomPreset = (id: string) => {
+    const preset = audioPresets.find((item) => item.id === id)
+    if (!preset) return
+    setOptions({ ...DEFAULT_AUDIO_OPTIONS, ...structuredClone(preset.options) })
+    setActivePresetId(preset.id)
+    toast.success(t('Preset applied'), { description: preset.name })
+  }
+
+  const saveCustomPreset = async () => {
+    const name = presetName.trim()
+    if (!name) return
+    setSavingPreset(true)
+    try {
+      const saved = await saveAudioPreset({ name, options: structuredClone(options) })
+      setPresetName('')
+      setActivePresetId(saved.id)
+      toast.success(t('Preset saved'))
+    } catch (error) {
+      toast.error(t('Could not save preset'), { description: stripIpcError(error) })
+    } finally {
+      setSavingPreset(false)
+    }
+  }
+
+  const setStartToPlayhead = () => {
+    const pos = clamp(currentTime, 0, selectedDuration)
+    const currentEnd = trim?.end ?? selectedDuration
+    const end = Math.min(selectedDuration, Math.max(pos + MIN_TRIM, currentEnd))
+    const start = Math.max(0, Math.min(pos, end - MIN_TRIM))
+    setTrim({ start, end })
+  }
+
+  const setEndToPlayhead = () => {
+    const pos = clamp(currentTime, 0, selectedDuration)
+    const currentStart = trim?.start ?? 0
+    const start = Math.max(0, Math.min(currentStart, pos - MIN_TRIM))
+    const end = Math.min(selectedDuration, Math.max(start + MIN_TRIM, pos))
+    setTrim({ start, end })
   }
 
   const ext = extensionFor(options.format)
@@ -302,6 +363,17 @@ export default function AudioStudio(): JSX.Element {
   const selectedDuration = selectedMeta ? selectedMeta.durationMs / 1000 : 0
   const trim = selectedEntry?.trim ?? null
   const effectiveDuration = trim ? trim.end - trim.start : selectedDuration
+  const channelsMode = channelMode(selectedMeta?.channels)
+  const channelsText =
+    channelsMode === 'mono'
+      ? t('Mono channel')
+      : channelsMode === 'stereo'
+        ? t('Stereo channel')
+        : channelsMode === 'multi'
+          ? `${selectedMeta?.channels} ch`
+          : null
+  const bitrateText = bitrateLabel(selectedMeta?.bitrate)
+  const sampleRateText = sampleRateLabel(selectedMeta?.sampleRate)
 
   const chooseFolder = async () => {
     const directory = await window.pixelsound.dialog.openFolder(t('Output folder'))
@@ -340,7 +412,7 @@ export default function AudioStudio(): JSX.Element {
         <div className="page-inner">
           <PageHeader
             eyebrow={t('Sound')}
-            title={t('Audio format conversion')}
+            title={t('Audio Studio')}
             description={t('Seven formats, waveform trimming, loudness normalization.')}
             actions={
               <Button
@@ -356,42 +428,36 @@ export default function AudioStudio(): JSX.Element {
           />
           <div
             className={cn(
-              'relative overflow-hidden rounded-3xl border bg-surface/60 transition-all',
+              'relative overflow-hidden rounded-2xl border bg-surface/70 transition-all',
               dragging
                 ? 'border-audioaccent/70 bg-audioaccent/[0.04] shadow-glow'
-                : 'border-line/70 shadow-card'
+                : 'border-line/80 shadow-card'
             )}
           >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_380px_at_50%_-10%,rgb(var(--c-audio)/0.12),transparent_60%),radial-gradient(520px_300px_at_90%_110%,rgb(var(--c-accent)/0.08),transparent_60%)]" />
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_360px_at_50%_-10%,rgb(var(--c-audio)/0.08),transparent_65%)]" />
             <div
               className="pointer-events-none absolute inset-0 opacity-20 dot-grid"
               style={{ maskImage: 'radial-gradient(circle at center, black, transparent 70%)' }}
             />
             <div className="relative flex min-h-[480px] flex-col items-center justify-center px-8 py-14 text-center">
-              <div className="relative mb-6">
-                <div className="absolute inset-0 scale-[2] rounded-full bg-audioaccent/10 blur-3xl" />
-                <div className="flex h-[76px] w-[76px] items-center justify-center rounded-3xl border border-line/80 bg-raised/85 shadow-card backdrop-blur">
-                  <AudioWaveform className="h-7 w-7 text-audioaccent" strokeWidth={1.5} />
-                </div>
-                <div className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center rounded-xl border border-line bg-surface shadow-card">
-                  <Play className="ml-0.5 h-3 w-3 fill-audioaccent text-audioaccent" />
-                </div>
+              <div className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-2xl border border-line/80 bg-raised shadow-card">
+                <AudioWaveform className="h-8 w-8 text-audioaccent" strokeWidth={1.4} />
               </div>
-              <div className="mb-4 flex h-8 items-end gap-[3px]">
+              <div className="mb-5 flex h-9 items-end gap-[3px]">
                 {[12, 22, 34, 18, 42, 28, 50, 36, 62, 30, 48, 24, 40, 17, 32, 20, 44, 26, 36, 14].map(
                   (height, index) => (
                     <span
                       key={index}
-                      className="w-[3px] rounded-full bg-gradient-to-t from-audioaccent/15 via-audioaccent/70 to-audioaccent"
+                      className="w-[3px] rounded-full bg-audioaccent/75"
                       style={{ height }}
                     />
                   )
                 )}
               </div>
-              <h2 className="title-display text-[25px] font-semibold tracking-[-0.03em] text-ink">
+              <h2 className="title-display text-[26px] font-semibold tracking-[-0.03em] text-ink">
                 {t('Drop audio or video files here.')}
               </h2>
-              <p className="mt-2 max-w-md text-[11.5px] leading-relaxed text-muted">
+              <p className="mt-2 max-w-md text-[12px] leading-relaxed text-muted">
                 {t('Extracting audio from video is supported automatically.')}
               </p>
               <div className="mt-6 flex gap-2">
@@ -404,34 +470,34 @@ export default function AudioStudio(): JSX.Element {
                   {t('Add audio')}
                 </Button>
               </div>
-              <div className="mt-7 flex flex-wrap justify-center gap-2">
+              <div className="mt-7 flex flex-wrap justify-center gap-1.5">
                 {AUDIO_FORMATS.map((format) => (
                   <span
                     key={format.id}
-                    className="rounded-md border border-line/60 bg-sunken/50 px-2 py-1 font-mono text-[8.5px] text-faint"
+                    className="rounded-md border border-line/70 bg-sunken/60 px-2 py-1 font-mono text-[10px] text-muted"
                   >
                     {format.label}
                   </span>
                 ))}
               </div>
-              <div className="mt-8 grid w-full max-w-xl grid-cols-3 gap-3 border-t border-line/40 pt-5 text-left">
+              <div className="mt-8 grid w-full max-w-xl grid-cols-3 gap-3 border-t border-line/50 pt-5 text-left">
                 {[
                   ['Waveform trim', 'Frame-accurate trims are written into every export.'],
                   ['Loudness ready', 'One switch to normalize to −16 LUFS.'],
                   ['Codecs built in', 'FFmpeg handles seven output formats locally.']
                 ].map(([title, description]) => (
                   <div key={title}>
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-ink">
-                      <Check className="h-2.5 w-2.5 text-pos" strokeWidth={3} />
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
+                      <Check className="h-3 w-3 text-pos" strokeWidth={2.5} />
                       {t(title)}
                     </div>
-                    <p className="mt-1 text-[9px] leading-relaxed text-faint">{t(description)}</p>
+                    <p className="mt-1 text-[10.5px] leading-relaxed text-faint">{t(description)}</p>
                   </div>
                 ))}
               </div>
             </div>
             {dragging ? (
-              <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-2xl border-2 border-dashed border-audioaccent/60 bg-canvas/55 backdrop-blur-sm">
+              <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-xl border-2 border-dashed border-audioaccent/60 bg-canvas/60 backdrop-blur-sm">
                 <div className="flex items-center gap-2 rounded-xl border border-audioaccent/30 bg-audioaccent/10 px-4 py-2 text-[12px] font-medium text-audioaccent">
                   <AudioWaveform className="h-4 w-4" />
                   {t('Drop audio')}
@@ -446,46 +512,38 @@ export default function AudioStudio(): JSX.Element {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden" {...dragHandlers}>
-      <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-line/50 px-6">
-        <div>
-          <div className="eyebrow mb-1">{t('Sound')}</div>
-          <h1 className="title-display text-[20px] font-semibold tracking-[-0.03em] text-ink">
+      <div className="flex h-[54px] shrink-0 items-center justify-between border-b border-line/60 bg-surface/35 px-5">
+        <div className="flex items-center gap-3">
+          <h1 className="title-display text-[16px] font-semibold tracking-[-0.02em] text-ink">
             {t('Audio Studio')}
           </h1>
+          <span className="font-mono text-[10px] text-faint">
+            {entries.length} {t('Files')} · {formatDuration(totalDuration)}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<AudioWaveform className="h-3.5 w-3.5" />}
-            onClick={() => void openPicker()}
-            loading={loading}
-          >
-            {t('Add audio')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Trash2 className="h-3.5 w-3.5" />}
-            onClick={() => {
-              setEntries([])
-              setSelectedPath(null)
-              audioRef.current?.pause()
-            }}
-          >
-            {t('Remove all')}
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          icon={<Trash2 className="h-3.5 w-3.5" />}
+          onClick={() => {
+            setEntries([])
+            setSelectedPath(null)
+            audioRef.current?.pause()
+            setPlaying(false)
+          }}
+        >
+          {t('Remove all')}
+        </Button>
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[278px] shrink-0 flex-col border-r border-line/50 bg-canvas/30">
-          <div className="flex h-10 items-center justify-between border-b border-line/40 px-3">
+        <aside className="flex w-[200px] shrink-0 flex-col border-r border-line/60 bg-surface/40 xl:w-[232px]">
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line/50 px-3">
             <div className="flex items-center gap-1.5">
               <Badge tone="audio">{entries.length}</Badge>
-              <span className="text-[10px] font-semibold text-muted">{t('Files')}</span>
+              <span className="text-[11px] font-medium text-muted">{t('Files')}</span>
             </div>
-            <span className="font-mono text-[8.5px] text-faint">{formatDuration(totalDuration)}</span>
+            <span className="font-mono text-[10px] text-faint">{formatDuration(totalDuration)}</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
             {entries.map((entry) => {
@@ -494,8 +552,8 @@ export default function AudioStudio(): JSX.Element {
                 <div
                   key={entry.meta.path}
                   className={cn(
-                    'group relative mb-0.5 flex h-[52px] items-center gap-2 rounded-lg px-2 transition-colors',
-                    selected ? 'bg-audioaccent/[0.07]' : 'hover:bg-ink/[0.03]'
+                    'group relative mb-0.5 flex h-[54px] items-center gap-1 rounded-lg pr-1 transition-colors',
+                    selected ? 'bg-audioaccent/[0.09] ring-1 ring-inset ring-audioaccent/20' : 'hover:bg-ink/[0.03]'
                   )}
                 >
                   {selected ? (
@@ -504,7 +562,7 @@ export default function AudioStudio(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => setSelectedPath(entry.meta.path)}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 px-2 text-left"
                   >
                     <div
                       className={cn(
@@ -523,35 +581,25 @@ export default function AudioStudio(): JSX.Element {
                     <div className="min-w-0 flex-1">
                       <div
                         className={cn(
-                          'truncate text-[10.5px] font-medium',
+                          'truncate text-[11px] font-medium',
                           selected ? 'text-ink' : 'text-muted'
                         )}
                       >
                         {entry.meta.name}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[8px] text-faint">
+                      <div className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-faint">
                         <span className="uppercase">{entry.meta.ext}</span>
                         <span>·</span>
                         <span>{formatDuration(entry.meta.durationMs)}</span>
-                        {entry.meta.hasVideo ? (
-                          <>
-                            <span>·</span>
-                            <span className="text-accent/80">VIDEO</span>
-                          </>
-                        ) : null}
-                        {entry.trim ? (
-                          <>
-                            <span>·</span>
-                            <span className="text-audioaccent/90">TRIM</span>
-                          </>
-                        ) : null}
+                        {entry.meta.hasVideo ? <span className="text-accent">· {t('Video source')}</span> : null}
+                        {entry.trim ? <span className="text-audioaccent">· {t('Trim')}</span> : null}
                       </div>
                     </div>
                   </button>
                   <IconButton
                     label={t('Remove file')}
                     size="sm"
-                    className="h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100"
+                    className="h-6 w-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
                     onClick={() => removeEntry(entry.meta.path)}
                   >
                     <X className="h-3 w-3" />
@@ -560,13 +608,14 @@ export default function AudioStudio(): JSX.Element {
               )
             })}
           </div>
-          <div className="border-t border-line/40 px-3 py-2.5">
+          <div className="shrink-0 border-t border-line/50 p-2.5">
             <Button
-              variant="soft"
-              size="xs"
+              variant="secondary"
+              size="sm"
               className="w-full"
-              icon={<AudioWaveform className="h-3 w-3" />}
+              icon={<AudioWaveform className="h-3.5 w-3.5" />}
               onClick={() => void openPicker()}
+              loading={loading}
             >
               {t('Add audio')}
             </Button>
@@ -575,30 +624,28 @@ export default function AudioStudio(): JSX.Element {
 
         <div className="min-w-0 flex-1 overflow-y-auto">
           {selectedMeta && selectedEntry ? (
-            <div className="mx-auto max-w-[1020px] space-y-4 p-5">
+            <div className="space-y-4 p-4 xl:p-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-audioaccent/25 bg-audioaccent/10 text-audioaccent">
                     <FileAudio className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h2 className="truncate text-[14px] font-semibold text-ink">{selectedMeta.name}</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="max-w-[360px] truncate text-[14px] font-semibold text-ink" title={selectedMeta.name}>
+                        {selectedMeta.name}
+                      </h2>
                       <Badge tone="audio">{selectedMeta.ext.toUpperCase()}</Badge>
-                      {selectedMeta.hasVideo ? <Badge tone="accent">VIDEO</Badge> : null}
+                      {selectedMeta.hasVideo ? <Badge tone="accent">{t('Video source')}</Badge> : null}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[8.5px] text-faint">
-                      <span>{formatDuration(selectedMeta.durationMs)}</span>
-                      {selectedMeta.sampleRate ? <span>{selectedMeta.sampleRate} Hz</span> : null}
-                      {selectedMeta.channels ? (
-                        <span>
-                          {selectedMeta.channels === 1 ? t('Mono channel') : t('Stereo channel')}
-                        </span>
-                      ) : null}
-                      {selectedMeta.bitrate ? <span>{selectedMeta.bitrate} kbps</span> : null}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[10px] text-faint">
+                      <span className="text-muted">{formatDuration(selectedMeta.durationMs)}</span>
+                      {sampleRateText !== '—' ? <span>{sampleRateText}</span> : null}
+                      {channelsText ? <span>{channelsText}</span> : null}
+                      {bitrateText !== '—' ? <span>{bitrateText}</span> : null}
                       <span>{formatBytes(selectedMeta.size)}</span>
                       {selectedMeta.title ? (
-                        <span className="max-w-[260px] truncate text-muted/70">
+                        <span className="max-w-[240px] truncate font-sans text-[10.5px] text-muted">
                           {selectedMeta.title}
                           {selectedMeta.artist ? ` — ${selectedMeta.artist}` : ''}
                         </span>
@@ -606,8 +653,8 @@ export default function AudioStudio(): JSX.Element {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Badge tone="pos">LOCAL</Badge>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Badge tone="pos">{t('Local')}</Badge>
                   <IconButton
                     label={t('Remove file')}
                     size="sm"
@@ -619,14 +666,14 @@ export default function AudioStudio(): JSX.Element {
               </div>
 
               <Panel className="p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
                     <button
                       type="button"
                       aria-label={playing ? t('Pause') : t('Play')}
                       onClick={() => void togglePlay()}
                       disabled={!analysis}
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-audioaccent text-[#04231f] transition hover:brightness-110 disabled:opacity-40"
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-audioaccent text-canvas shadow-sm transition hover:brightness-110 disabled:opacity-40"
                     >
                       {playing ? (
                         <Pause className="h-4 w-4 fill-current" />
@@ -634,18 +681,27 @@ export default function AudioStudio(): JSX.Element {
                         <Play className="ml-0.5 h-4 w-4 fill-current" />
                       )}
                     </button>
-                    <div className="font-mono text-[10px] text-muted">
-                      {formatShort(currentTime)}
-                      <span className="mx-1 text-faint">/</span>
-                      <span className="text-faint">{formatShort(selectedDuration)}</span>
+                    <div className="font-mono text-[11px] text-muted">
+                      <span className="font-semibold text-ink">{formatSeconds(currentTime)}</span>
+                      <span className="mx-1.5 text-faint">/</span>
+                      <span>{formatDuration(selectedDuration * 1000)}</span>
                     </div>
                     {trim ? (
                       <Badge tone="audio">
-                        {t('Trim')} {formatShort(trim.start)}–{formatShort(trim.end)}
+                        {formatSeconds(trim.start)} – {formatSeconds(trim.end)}
                       </Badge>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <Button
+                      variant={loop ? 'soft' : 'ghost'}
+                      size="xs"
+                      icon={<Repeat className="h-3 w-3" />}
+                      onClick={() => setLoop((value) => !value)}
+                      aria-pressed={loop}
+                    >
+                      {t('Loop')}
+                    </Button>
                     {trim ? (
                       <Button
                         variant="ghost"
@@ -656,16 +712,16 @@ export default function AudioStudio(): JSX.Element {
                         {t('Full track')}
                       </Button>
                     ) : null}
-                    <span className="rounded-md border border-line/60 bg-sunken/40 px-2 py-1 font-mono text-[8px] text-faint">
-                      −16 LUFS ready
-                    </span>
+                    {options.normalize ? (
+                      <Badge tone="audio">−16 LUFS</Badge>
+                    ) : null}
                   </div>
                 </div>
 
                 {selectedEntry.analyzing ? (
-                  <div className="flex h-[128px] flex-col items-center justify-center gap-2 rounded-xl border border-line/60 bg-sunken/40">
+                  <div className="flex h-[190px] flex-col items-center justify-center gap-2 rounded-xl border border-line/60 bg-sunken/40">
                     <Loader2 className="h-4 w-4 animate-spin text-audioaccent" />
-                    <span className="text-[10px] text-faint">{t('Analyzing waveform…')}</span>
+                    <span className="text-[11px] text-faint">{t('Analyzing waveform…')}</span>
                   </div>
                 ) : analysis ? (
                   <Waveform
@@ -677,9 +733,9 @@ export default function AudioStudio(): JSX.Element {
                     onSeek={seek}
                   />
                 ) : (
-                  <div className="flex h-[128px] flex-col items-center justify-center gap-2 rounded-xl border border-line/60 bg-sunken/40">
+                  <div className="flex h-[190px] flex-col items-center justify-center gap-2 rounded-xl border border-line/60 bg-sunken/40">
                     <AudioWaveform className="h-5 w-5 text-faint" />
-                    <span className="max-w-sm text-center text-[9.5px] text-faint">
+                    <span className="max-w-sm text-center text-[11px] text-faint">
                       {selectedEntry.error ?? t('Waveform unavailable')}
                     </span>
                     <Button
@@ -692,290 +748,497 @@ export default function AudioStudio(): JSX.Element {
                   </div>
                 )}
 
-                <div className="mt-3 grid grid-cols-[1fr_1fr_auto] items-end gap-2.5">
-                  <Field label={t('Start point')}>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, selectedDuration - 0.2)}
-                      step={0.1}
-                      value={trim ? Number(trim.start.toFixed(2)) : 0}
-                      onChange={(event) => {
-                        const value = Math.max(0, Number(event.target.value) || 0)
-                        const end = trim?.end ?? selectedDuration
-                        setTrim({ start: Math.min(value, end - 0.2), end })
-                      }}
-                      disabled={!analysis}
-                      className="h-8 font-mono text-[10px]"
-                    />
-                  </Field>
-                  <Field label={t('End point')}>
-                    <Input
-                      type="number"
-                      min={0.2}
-                      max={selectedDuration}
-                      step={0.1}
-                      value={trim ? Number(trim.end.toFixed(2)) : Number(selectedDuration.toFixed(2))}
-                      onChange={(event) => {
-                        const value = Math.max(0.2, Number(event.target.value) || 0)
-                        const start = trim?.start ?? 0
-                        setTrim({
-                          start,
-                          end: Math.max(start + 0.2, Math.min(value, selectedDuration))
-                        })
-                      }}
-                      disabled={!analysis}
-                      className="h-8 font-mono text-[10px]"
-                    />
-                  </Field>
-                  <div className="pb-1.5 text-right">
-                    <div className="font-mono text-[10px] text-audioaccent">
-                      {formatDuration(effectiveDuration * 1000)}
-                    </div>
-                    <div className="mt-0.5 text-[8.5px] text-faint">{t('Duration')}</div>
-                  </div>
-                </div>
-                <audio
-                  ref={audioRef}
-                  src={analysis?.previewUrl}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onTimeUpdate={(event) => {
-                    const audio = event.currentTarget
-                    setCurrentTime(audio.currentTime)
-                    const activeTrim = selectedEntry?.trim
-                    if (activeTrim && audio.currentTime >= activeTrim.end - 0.03) {
-                      audio.pause()
-                      audio.currentTime = activeTrim.end
-                    }
-                  }}
-                  onEnded={() => {
-                    setPlaying(false)
-                    setCurrentTime(0)
-                  }}
-                  className="hidden"
-                />
-              </Panel>
-
-              <Panel className="p-4">
-                <SectionLabel right={<Sparkles className="h-3 w-3 text-audioaccent/70" />}>
-                  {t('Output settings')}
-                </SectionLabel>
-                <div className="mb-3 flex flex-wrap gap-1.5">
-                  {AUDIO_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyPreset(preset.values)}
-                      className="rounded-md border border-line/70 bg-sunken/40 px-2 py-1 text-[9.5px] font-medium text-muted transition-colors hover:border-line hover:bg-raised hover:text-ink"
-                    >
-                      {t(PRESET_LABELS[preset.id] ?? preset.id)}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid gap-3.5 md:grid-cols-2">
-                  <Field label={t('Format')}>
-                    <Select
-                      value={options.format}
-                      onValueChange={(value) => changeFormat(value as AudioFormat)}
-                      options={AUDIO_FORMATS.map((format) => ({
-                        value: format.id,
-                        label: format.label
-                      }))}
-                    />
-                  </Field>
-
-                  {formatSpec?.lossy ? (
-                    <Field label={t('Bitrate')}>
-                      <Select
-                        value={String(options.bitrate)}
-                        onValueChange={(value) => patchOptions({ bitrate: Number(value) })}
-                        options={(formatSpec.bitrates.length
-                          ? formatSpec.bitrates
-                          : [96, 128, 192, 256, 320]
-                        ).map((bitrate) => ({
-                          value: String(bitrate),
-                          label: `${bitrate} kbps`
-                        }))}
-                      />
-                    </Field>
-                  ) : options.format === 'flac' ? (
-                    <Field label={t('Compression')}>
-                      <Select
-                        value={options.flacCompression}
-                        onValueChange={(value) =>
-                          patchOptions({
-                            flacCompression: value as AudioOutputOptions['flacCompression']
-                          })
-                        }
-                        options={[
-                          { value: 'fast', label: t('Fast') },
-                          { value: 'balanced', label: t('Balanced') },
-                          { value: 'maximum', label: t('Maximum') }
-                        ]}
-                      />
-                    </Field>
-                  ) : (
-                    <Field label={t('Bit depth')}>
-                      <Select
-                        value={String(options.bitDepth)}
-                        onValueChange={(value) =>
-                          patchOptions({ bitDepth: Number(value) as 16 | 24 })
-                        }
-                        options={(formatSpec?.bitDepths ?? [16, 24]).map((depth) => ({
-                          value: String(depth),
-                          label: `${depth}-bit`
-                        }))}
-                      />
-                    </Field>
-                  )}
-
-                  <Field
-                    label={t('Sample rate')}
-                    hint={
-                      options.format === 'opus'
-                        ? t('Opus always resamples to 48 kHz.')
-                        : undefined
-                    }
-                  >
-                    <Select
-                      value={String(options.sampleRate)}
-                      onValueChange={(value) =>
-                        patchOptions({
-                          sampleRate:
-                            value === 'keep'
-                              ? 'keep'
-                              : (Number(value) as AudioOutputOptions['sampleRate'])
-                        })
-                      }
-                      options={SAMPLE_RATES.filter(
-                        (rate) => options.format !== 'opus' || rate.value === 'keep' || rate.value === 48000
-                      ).map((rate) => ({
-                        value: String(rate.value),
-                        label: rate.value === 'keep' ? t('Keep') : rate.label
-                      }))}
-                    />
-                  </Field>
-
-                  <Field label={t('Channels')}>
-                    <Select
-                      value={options.channels}
-                      onValueChange={(value) =>
-                        patchOptions({ channels: value as AudioOutputOptions['channels'] })
-                      }
-                      options={[
-                        { value: 'keep', label: t('Keep') },
-                        { value: 'mono', label: t('Mono channel') },
-                        { value: 'stereo', label: t('Stereo channel') }
-                      ]}
-                    />
-                  </Field>
-                </div>
-
-                <div className="my-3 h-px bg-line/50" />
-
-                <SwitchRow
-                  label={t('Normalize')}
-                  description={t('Loudness normalized to -16 LUFS.')}
-                  checked={options.normalize}
-                  onCheckedChange={(checked) => patchOptions({ normalize: checked })}
-                />
-                <div className="mt-1.5">
-                  <SliderField
-                    label={t('Gain')}
-                    value={options.gainDb}
-                    min={-24}
-                    max={24}
-                    onChange={(value) => patchOptions({ gainDb: value })}
-                    formatValue={(value) => `${value > 0 ? '+' : ''}${value} dB`}
-                  />
-                </div>
-
-                <div className="my-3 h-px bg-line/50" />
-
-                <div className="grid gap-3.5 md:grid-cols-2">
-                  <Field label={t('File naming')} hint={`${t('Naming preview')}: ${previewName}`}>
-                    <Input
-                      value={options.pattern}
-                      onChange={(event) => patchOptions({ pattern: event.target.value })}
-                      placeholder="{name}"
-                      className="font-mono text-[10.5px]"
-                    />
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {['name', 'format', 'date', 'time', 'index'].map((token) => (
-                        <button
-                          key={token}
-                          type="button"
-                          onClick={() =>
-                            patchOptions({
-                              pattern: options.pattern
-                                ? `${options.pattern}{${token}}`
-                                : `{${token}}`
+                <div className="mt-4 border-t border-line/50 pt-3.5">
+                  <div className="grid grid-cols-2 items-end gap-2.5">
+                    <Field label={t('Start point')}>
+                      <div className="flex items-center gap-1">
+                        <Input
+                          data-testid="trim-start"
+                          type="number"
+                          min={0}
+                          max={Math.max(0, selectedDuration - MIN_TRIM)}
+                          step={0.1}
+                          value={trim ? Number(trim.start.toFixed(2)) : 0}
+                          onChange={(event) => {
+                            const value = Math.max(0, Number(event.target.value) || 0)
+                            const end = trim?.end ?? selectedDuration
+                            setTrim({
+                              start: Math.max(0, Math.min(value, end - MIN_TRIM)),
+                              end: Math.min(selectedDuration, Math.max(end, value + MIN_TRIM))
                             })
-                          }
-                          className="rounded border border-line/60 bg-sunken/50 px-1.5 py-0.5 font-mono text-[8px] text-faint transition-colors hover:border-line hover:text-ink"
-                        >
-                          {`{${token}}`}
-                        </button>
-                      ))}
-                    </div>
-                  </Field>
-                  <Field label={t('Output folder')}>
-                    <div className="flex items-center gap-1.5 rounded-lg border border-line/70 bg-sunken/45 p-1 pl-2.5">
-                      <FolderOpen className="h-3 w-3 shrink-0 text-faint" />
-                      <span
-                        className="min-w-0 flex-1 truncate text-[10px] text-muted"
-                        title={outputDirLabel}
-                      >
-                        {outputDirLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void chooseFolder()}
-                        className="shrink-0 rounded-md border border-line/70 bg-raised px-2 py-1 text-[9px] font-medium text-muted transition-colors hover:text-ink"
-                      >
-                        {t('Choose folder')}
-                      </button>
-                      {options.outputDir ? (
+                          }}
+                          disabled={!analysis}
+                          className="h-8 min-w-0 flex-1 font-mono text-[11px]"
+                        />
                         <button
                           type="button"
-                          onClick={() => patchOptions({ outputDir: null })}
-                          className="shrink-0 rounded-md px-1.5 py-1 text-[9px] text-faint transition-colors hover:text-ink"
+                          aria-label="−0.1s"
+                          title="−0.1s"
+                          disabled={!analysis}
+                          className="inline-flex h-8 w-6 shrink-0 items-center justify-center rounded-md border border-line/80 bg-raised text-muted transition-colors hover:border-faint/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => {
+                            const currentStart = trim?.start ?? 0
+                            const end = trim?.end ?? selectedDuration
+                            setTrim({
+                              start: clamp(currentStart - 0.1, 0, Math.max(0, end - MIN_TRIM)),
+                              end
+                            })
+                          }}
                         >
-                          {t('Use default')}
+                          <Minus className="h-3 w-3" />
                         </button>
-                      ) : null}
+                        <button
+                          type="button"
+                          aria-label="+0.1s"
+                          title="+0.1s"
+                          disabled={!analysis}
+                          className="inline-flex h-8 w-6 shrink-0 items-center justify-center rounded-md border border-line/80 bg-raised text-muted transition-colors hover:border-faint/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => {
+                            const currentStart = trim?.start ?? 0
+                            const end = trim?.end ?? selectedDuration
+                            setTrim({
+                              start: clamp(currentStart + 0.1, 0, Math.max(0, end - MIN_TRIM)),
+                              end
+                            })
+                          }}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </Field>
+                    <Field label={t('End point')}>
+                      <div className="flex items-center gap-1">
+                        <Input
+                          data-testid="trim-end"
+                          type="number"
+                          min={MIN_TRIM}
+                          max={selectedDuration}
+                          step={0.1}
+                          value={trim ? Number(trim.end.toFixed(2)) : Number(selectedDuration.toFixed(2))}
+                          onChange={(event) => {
+                            const value = Math.max(MIN_TRIM, Number(event.target.value) || MIN_TRIM)
+                            const start = trim?.start ?? 0
+                            setTrim({
+                              start: Math.min(start, Math.max(0, value - MIN_TRIM)),
+                              end: clamp(value, start + MIN_TRIM, Math.max(MIN_TRIM, selectedDuration))
+                            })
+                          }}
+                          disabled={!analysis}
+                          className="h-8 min-w-0 flex-1 font-mono text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          aria-label="−0.1s"
+                          title="−0.1s"
+                          disabled={!analysis}
+                          className="inline-flex h-8 w-6 shrink-0 items-center justify-center rounded-md border border-line/80 bg-raised text-muted transition-colors hover:border-faint/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => {
+                            const start = trim?.start ?? 0
+                            const currentEnd = trim?.end ?? selectedDuration
+                            setTrim({
+                              start,
+                              end: clamp(currentEnd - 0.1, start + MIN_TRIM, selectedDuration)
+                            })
+                          }}
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="+0.1s"
+                          title="+0.1s"
+                          disabled={!analysis}
+                          className="inline-flex h-8 w-6 shrink-0 items-center justify-center rounded-md border border-line/80 bg-raised text-muted transition-colors hover:border-faint/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => {
+                            const start = trim?.start ?? 0
+                            const currentEnd = trim?.end ?? selectedDuration
+                            setTrim({
+                              start,
+                              end: clamp(currentEnd + 0.1, start + MIN_TRIM, selectedDuration)
+                            })
+                          }}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </Field>
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      disabled={!analysis}
+                      onClick={setStartToPlayhead}
+                    >
+                      {t('Set start')}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      disabled={!analysis}
+                      onClick={setEndToPlayhead}
+                    >
+                      {t('Set end')}
+                    </Button>
+                    <div className="ml-auto flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                      <span className="font-mono text-[12px] font-semibold text-audioaccent">
+                        {formatDuration(effectiveDuration * 1000)}
+                      </span>
+                      <span className="text-[10px] text-faint">{t('Duration')}</span>
                     </div>
-                    <div className="mt-2">
-                      <SwitchRow
-                        label={t('Strip metadata')}
-                        checked={options.stripMetadata}
-                        onCheckedChange={(checked) => patchOptions({ stripMetadata: checked })}
-                      />
-                    </div>
-                  </Field>
-                </div>
-
-                <Button
-                  variant="primary"
-                  className="mt-4 w-full"
-                  icon={<ArrowRight className="h-3.5 w-3.5" />}
-                  onClick={() => void startConversion()}
-                  disabled={starting}
-                  loading={starting}
-                >
-                  {t('Convert')} · {entries.length} {t('Files')}
-                </Button>
-                <div className="mt-2 flex items-center justify-center gap-1 text-[9px] text-faint">
-                  <ListChecks className="h-2.5 w-2.5" />
-                  {t('Queue will process files in the background.')}
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-faint">
+                    {t('Drag handles or use the playhead to trim.')}
+                  </p>
                 </div>
               </Panel>
             </div>
           ) : null}
         </div>
+
+        <aside className="flex w-[284px] shrink-0 flex-col border-l border-line/60 bg-surface/45 xl:w-[328px]">
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line/50 px-4">
+            <span className="text-[11.5px] font-semibold text-ink">{t('Output settings')}</span>
+            <Badge tone="audio">{options.format.toUpperCase()}</Badge>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            <div>
+              <SectionLabel>{t('Presets')}</SectionLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {AUDIO_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyBuiltInPreset(preset.values)}
+                    className="rounded-md border border-line/70 bg-sunken/40 px-2 py-1 text-[10.5px] font-medium text-muted transition-colors hover:border-line hover:bg-raised hover:text-ink"
+                  >
+                    {t(PRESET_LABELS[preset.id] ?? preset.id)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-line/50 pt-3.5">
+              <SectionLabel
+                right={<span className="font-mono text-[10px] text-faint">{audioPresets.length}/50</span>}
+              >
+                {t('Custom presets')}
+              </SectionLabel>
+              {audioPresets.length > 0 ? (
+                <div className="mb-2 max-h-[132px] divide-y divide-line/50 overflow-y-auto rounded-lg border border-line/70 bg-sunken/30">
+                  {audioPresets.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className={cn(
+                        'flex items-center gap-1 px-2 py-1.5',
+                        activePresetId === preset.id ? 'bg-audioaccent/[0.08]' : ''
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => applyCustomPreset(preset.id)}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                      >
+                        <span
+                          className={cn(
+                            'truncate text-[11px] font-medium',
+                            activePresetId === preset.id ? 'text-audioaccent' : 'text-ink'
+                          )}
+                        >
+                          {preset.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] uppercase text-faint">
+                          {preset.options.format}
+                        </span>
+                      </button>
+                      <IconButton
+                        label={t('Delete preset')}
+                        size="sm"
+                        variant="danger"
+                        className="h-6 w-6 shrink-0"
+                        onClick={() => {
+                          void removePreset('audio', preset.id)
+                            .then(() => {
+                              if (activePresetId === preset.id) setActivePresetId(null)
+                            })
+                            .catch((error) =>
+                              toast.error(t('Could not delete preset'), {
+                                description: stripIpcError(error)
+                              })
+                            )
+                        }}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </IconButton>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <div className="flex items-center gap-1.5">
+                <Input
+                  value={presetName}
+                  maxLength={48}
+                  placeholder={t('Preset name')}
+                  onChange={(event) => setPresetName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void saveCustomPreset()
+                  }}
+                  className="h-8 min-w-0 flex-1 text-[11px]"
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<BookmarkPlus className="h-3.5 w-3.5" />}
+                  disabled={!presetName.trim()}
+                  loading={savingPreset}
+                  onClick={() => void saveCustomPreset()}
+                  className="shrink-0"
+                >
+                  {t('Save preset')}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 border-t border-line/50 pt-3.5">
+              <Field label={t('Format')}>
+                <Select
+                  value={options.format}
+                  onValueChange={(value) => changeFormat(value as AudioFormat)}
+                  options={AUDIO_FORMATS.map((format) => ({
+                    value: format.id,
+                    label: format.label
+                  }))}
+                />
+              </Field>
+
+              {formatSpec?.lossy ? (
+                <Field label={t('Bitrate')}>
+                  <Select
+                    value={String(options.bitrate)}
+                    onValueChange={(value) => patchOptions({ bitrate: Number(value) })}
+                    options={(formatSpec.bitrates.length
+                      ? formatSpec.bitrates
+                      : [96, 128, 192, 256, 320]
+                    ).map((bitrate) => ({
+                      value: String(bitrate),
+                      label: `${bitrate} kbps`
+                    }))}
+                  />
+                </Field>
+              ) : options.format === 'flac' ? (
+                <Field label={t('Compression')}>
+                  <Select
+                    value={options.flacCompression}
+                    onValueChange={(value) =>
+                      patchOptions({
+                        flacCompression: value as AudioOutputOptions['flacCompression']
+                      })
+                    }
+                    options={[
+                      { value: 'fast', label: t('Fast') },
+                      { value: 'balanced', label: t('Balanced') },
+                      { value: 'maximum', label: t('Maximum') }
+                    ]}
+                  />
+                </Field>
+              ) : (
+                <Field label={t('Bit depth')}>
+                  <Select
+                    value={String(options.bitDepth)}
+                    onValueChange={(value) =>
+                      patchOptions({ bitDepth: Number(value) as 16 | 24 })
+                    }
+                    options={(formatSpec?.bitDepths ?? [16, 24]).map((depth) => ({
+                      value: String(depth),
+                      label: `${depth}-bit`
+                    }))}
+                  />
+                </Field>
+              )}
+
+              <Field
+                label={t('Sample rate')}
+                hint={
+                  options.format === 'opus'
+                    ? t('Opus always resamples to 48 kHz.')
+                    : undefined
+                }
+              >
+                <Select
+                  value={String(options.sampleRate)}
+                  onValueChange={(value) =>
+                    patchOptions({
+                      sampleRate:
+                        value === 'keep'
+                          ? 'keep'
+                          : (Number(value) as AudioOutputOptions['sampleRate'])
+                    })
+                  }
+                  options={SAMPLE_RATES.filter(
+                    (rate) =>
+                      options.format !== 'opus' || rate.value === 'keep' || rate.value === 48000
+                  ).map((rate) => ({
+                    value: String(rate.value),
+                    label: rate.value === 'keep' ? t('Keep') : rate.label
+                  }))}
+                />
+              </Field>
+
+              <Field label={t('Channels')}>
+                <Select
+                  value={options.channels}
+                  onValueChange={(value) =>
+                    patchOptions({ channels: value as AudioOutputOptions['channels'] })
+                  }
+                  options={[
+                    { value: 'keep', label: t('Keep') },
+                    { value: 'mono', label: t('Mono channel') },
+                    { value: 'stereo', label: t('Stereo channel') }
+                  ]}
+                />
+              </Field>
+            </div>
+
+            <div className="space-y-2 border-t border-line/50 pt-3.5">
+              <SwitchRow
+                label={t('Normalize')}
+                description={t('Loudness normalized to -16 LUFS.')}
+                checked={options.normalize}
+                onCheckedChange={(checked) => patchOptions({ normalize: checked })}
+              />
+              <SliderField
+                label={t('Gain')}
+                value={options.gainDb}
+                min={-24}
+                max={24}
+                defaultValue={0}
+                resetHint={t('Double-click to reset')}
+                onChange={(value) => patchOptions({ gainDb: value })}
+                formatValue={(value) => `${value > 0 ? '+' : ''}${value} dB`}
+              />
+              <SwitchRow
+                label={t('Strip metadata')}
+                checked={options.stripMetadata}
+                onCheckedChange={(checked) => patchOptions({ stripMetadata: checked })}
+              />
+            </div>
+
+            <div className="space-y-3 border-t border-line/50 pt-3.5">
+              <Field label={t('File naming')} hint={`${t('Naming preview')}: ${previewName}`}>
+                <Input
+                  value={options.pattern}
+                  onChange={(event) => patchOptions({ pattern: event.target.value })}
+                  placeholder="{name}"
+                  className="font-mono text-[11px]"
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {['name', 'format', 'date', 'time', 'index'].map((token) => (
+                    <button
+                      key={token}
+                      type="button"
+                      onClick={() =>
+                        patchOptions({
+                          pattern: options.pattern
+                            ? `${options.pattern}{${token}}`
+                            : `{${token}}`
+                        })
+                      }
+                      className="rounded border border-line/60 bg-sunken/50 px-1.5 py-0.5 font-mono text-[10px] text-faint transition-colors hover:border-line hover:text-ink"
+                    >
+                      {`{${token}}`}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              <Field label={t('Output folder')}>
+                <div className="flex items-center gap-1.5 rounded-lg border border-line/70 bg-sunken/45 p-1 pl-2.5">
+                  <FolderOpen className="h-3 w-3 shrink-0 text-faint" />
+                  <span
+                    className="min-w-0 flex-1 truncate text-[10px] text-muted"
+                    title={outputDirLabel}
+                  >
+                    {outputDirLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void chooseFolder()}
+                    className="shrink-0 rounded-md border border-line/70 bg-raised px-2 py-1 text-[10px] font-medium text-muted transition-colors hover:text-ink"
+                  >
+                    {t('Choose folder')}
+                  </button>
+                  {options.outputDir ? (
+                    <button
+                      type="button"
+                      onClick={() => patchOptions({ outputDir: null })}
+                      className="shrink-0 rounded-md px-1.5 py-1 text-[10px] text-faint transition-colors hover:text-ink"
+                    >
+                      {t('Use default')}
+                    </button>
+                  ) : null}
+                </div>
+              </Field>
+            </div>
+          </div>
+
+          <div className="shrink-0 space-y-2 border-t border-line/80 bg-surface px-3.5 py-3">
+            <div className="flex items-center justify-between font-mono text-[10px] text-faint">
+              <span className="uppercase text-muted">
+                {options.format}
+                {formatSpec?.lossy
+                  ? ` · ${options.bitrate}k`
+                  : options.format === 'flac'
+                    ? ' · FLAC'
+                    : ` · ${options.bitDepth}-bit`}
+              </span>
+              <span>{trim ? t('Trimmed') : t('Full track')}</span>
+            </div>
+            <Button
+              variant="primary"
+              className="w-full"
+              icon={<ArrowRight className="h-3.5 w-3.5" />}
+              onClick={() => void startConversion()}
+              loading={starting}
+            >
+              {t('Convert')} · {entries.length}
+            </Button>
+            <p className="text-center text-[10px] leading-none text-faint">
+              {t('Queue will process files in the background.')}
+            </p>
+          </div>
+        </aside>
       </div>
+
+      <audio
+        ref={audioRef}
+        src={analysis?.previewUrl}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(event) => {
+          const audio = event.currentTarget
+          setCurrentTime(audio.currentTime)
+          const activeTrim = selectedEntry?.trim
+          if (activeTrim && audio.currentTime >= activeTrim.end - 0.03) {
+            if (loop) {
+              audio.currentTime = activeTrim.start
+            } else {
+              audio.pause()
+              audio.currentTime = activeTrim.end
+            }
+          }
+        }}
+        onEnded={() => {
+          const start = trim?.start ?? 0
+          if (loop && audioRef.current) {
+            audioRef.current.currentTime = start
+            void audioRef.current.play().catch(() => undefined)
+          } else {
+            setPlaying(false)
+            setCurrentTime(start)
+          }
+        }}
+        className="hidden"
+      />
 
       {dragging ? (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-canvas/65 backdrop-blur-sm">

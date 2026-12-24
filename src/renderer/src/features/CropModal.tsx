@@ -296,7 +296,7 @@ export default function CropModal({
                   />
                 ))}
               </div>
-              <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/50 px-1.5 py-0.5 font-mono text-[8.5px] text-white/85">
+              <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-white/85">
                 {cropPixels.width} × {cropPixels.height}
               </div>
               {handles.map((handle) => (

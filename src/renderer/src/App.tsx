@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Toaster } from 'sonner'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import type { AppView } from '@shared/types'
-import { useAppStore, useHistoryStore, useJobsStore } from './stores'
+import { useAppStore, useHistoryStore, useJobsStore, usePresetsStore, useResolvedTheme } from './stores'
 import { useT } from './lib/i18n'
 import { cn } from './lib/cn'
 import { BrandMark, CommandPalette, Sidebar, Titlebar } from './components/chrome'
@@ -69,27 +69,16 @@ export default function App(): JSX.Element {
   const t = useT()
   const jobsInit = useJobsStore((state) => state.init)
   const historyInit = useHistoryStore((state) => state.init)
-  const theme = settings?.theme ?? 'dark'
-  const [systemDark, setSystemDark] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : true
-  )
+  const presetsInit = usePresetsStore((state) => state.init)
+  const resolvedTheme = useResolvedTheme()
   const [visited, setVisited] = useState<AppView[]>(['home'])
-  const resolvedTheme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
 
   useEffect(() => {
     void load()
     jobsInit()
     historyInit()
-  }, [load, jobsInit, historyInit])
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const listener = (event: MediaQueryListEvent) => setSystemDark(event.matches)
-    media.addEventListener('change', listener)
-    return () => media.removeEventListener('change', listener)
-  }, [])
+    presetsInit()
+  }, [load, jobsInit, historyInit, presetsInit])
 
   useEffect(() => {
     const preventFileNavigation = (event: DragEvent) => {

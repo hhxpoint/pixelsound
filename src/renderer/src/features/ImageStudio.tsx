@@ -4,11 +4,14 @@ import {
   useMemo,
   useRef,
   useState,
-  type DragEvent
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent
 } from 'react'
 import { toast } from 'sonner'
 import {
+  BookmarkPlus,
   Check,
+  Columns2,
   Crop,
   Download,
   Eye,
@@ -20,6 +23,7 @@ import {
   Layers3,
   Loader2,
   Minus,
+  MoveHorizontal,
   Plus,
   Redo2,
   RefreshCcw,
@@ -27,6 +31,7 @@ import {
   RotateCw,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Type,
   Undo2
 } from 'lucide-react'
@@ -37,14 +42,21 @@ import type {
   ImageEffect,
   ImageFileMeta,
   ImagePreview,
+  ImagePreset,
   ImageRecipe,
   WatermarkPosition
 } from '@shared/types'
 import {
+  DEFAULT_IMAGE_OUTPUT,
   DEFAULT_IMAGE_RECIPE,
   IMAGE_FILTERS,
   IMAGE_FORMATS
 } from '@shared/constants'
+import {
+  computeHistogram,
+  histogramAreaPath,
+  type HistogramData
+} from '@shared/histogram'
 import {
   flipCropHorizontal,
   flipCropVertical,
@@ -55,7 +67,7 @@ import {
   extensionFor,
   stemOf
 } from '@shared/naming'
-import { useAppStore, useJobsStore } from '../stores'
+import { useAppStore, useJobsStore, usePresetsStore } from '../stores'
 import { useT } from '../lib/i18n'
 import {
   formatBytes,
@@ -69,6 +81,7 @@ import {
   Field,
   IconButton,
   Input,
+  Kbd,
   PageHeader,
   ProgressBar,
   SectionLabel,
@@ -165,12 +178,125 @@ function outputDimensions(
   }
 }
 
+function RgbHistogram({ dataUrl }: { dataUrl: string }): JSX.Element {
+  const t = useT()
+  const [hist, setHist] = useState<HistogramData | null>(null)
+
+  useEffect(() => {
+    if (!dataUrl) {
+      setHist(null)
+      return
+    }
+    let cancelled = false
+    const img = new window.Image()
+    img.onload = () => {
+      if (cancelled) return
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx || canvas.width === 0 || canvas.height === 0) return
+        ctx.drawImage(img, 0, 0)
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+        setHist(computeHistogram(pixels, 64))
+      } catch {
+        if (!cancelled) setHist(null)
+      }
+    }
+    img.src = dataUrl
+    return () => {
+      cancelled = true
+    }
+  }, [dataUrl])
+
+  const w = 280
+  const h = 76
+  return (
+    <div className="rounded-xl border border-line/80 bg-[#0C0D10] p-2.5 shadow-card">
+      <div className="mb-2 flex items-center justify-between px-0.5">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">
+          {t('RGB histogram')}
+        </span>
+        <div className="flex items-center gap-2 font-mono text-[10px]">
+          <span className="flex items-center gap-1 text-[#F06449]">
+            <i className="h-1.5 w-1.5 rounded-full bg-current" />R
+          </span>
+          <span className="flex items-center gap-1 text-[#62CF8B]">
+            <i className="h-1.5 w-1.5 rounded-full bg-current" />G
+          </span>
+          <span className="flex items-center gap-1 text-[#5EA8F5]">
+            <i className="h-1.5 w-1.5 rounded-full bg-current" />B
+          </span>
+        </div>
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} className="block h-[76px] w-full">
+        {[0.25, 0.5, 0.75].map((ratio) => (
+          <g key={ratio}>
+            <line
+              x1={w * ratio}
+              x2={w * ratio}
+              y1={0}
+              y2={h}
+              stroke="rgb(255 255 255 / 0.06)"
+              strokeDasharray="2 3"
+            />
+            <line
+              x1={0}
+              x2={w}
+              y1={h * ratio}
+              y2={h * ratio}
+              stroke="rgb(255 255 255 / 0.05)"
+              strokeDasharray="2 3"
+            />
+          </g>
+        ))}
+        {hist ? (
+          <>
+            <path
+              d={histogramAreaPath(hist.r, w, h)}
+              fill="rgb(240 100 73 / 0.24)"
+              stroke="#F06449"
+              strokeWidth="1.1"
+              style={{ mixBlendMode: 'screen' }}
+            />
+            <path
+              d={histogramAreaPath(hist.g, w, h)}
+              fill="rgb(98 207 139 / 0.22)"
+              stroke="#62CF8B"
+              strokeWidth="1.1"
+              style={{ mixBlendMode: 'screen' }}
+            />
+            <path
+              d={histogramAreaPath(hist.b, w, h)}
+              fill="rgb(94 168 245 / 0.24)"
+              stroke="#5EA8F5"
+              strokeWidth="1.1"
+              style={{ mixBlendMode: 'screen' }}
+            />
+          </>
+        ) : null}
+      </svg>
+      <div className="mt-1 flex justify-between font-mono text-[10px] text-white/35">
+        <span>0</span>
+        <span>128</span>
+        <span>255</span>
+      </div>
+    </div>
+  )
+}
+
 export default function ImageStudio(): JSX.Element {
   const t = useT()
   const active = useAppStore((state) => state.view === 'studio')
   const settings = useAppStore((state) => state.settings)
   const jobs = useJobsStore((state) => state.jobs)
   const retryJob = useJobsStore((state) => state.retry)
+  const setStudioRecipeForBatch = useAppStore((state) => state.setStudioRecipeForBatch)
+  const setView = useAppStore((state) => state.setView)
+  const imagePresets = usePresetsStore((state) => state.snapshot.image)
+  const saveImagePreset = usePresetsStore((state) => state.saveImage)
+  const removePreset = usePresetsStore((state) => state.remove)
 
   const [file, setFile] = useState<ImageFileMeta | null>(null)
   const [fileLoading, setFileLoading] = useState(false)
@@ -178,7 +304,9 @@ export default function ImageStudio(): JSX.Element {
   const [preview, setPreview] = useState<ImagePreview | null>(null)
   const [beforePreview, setBeforePreview] = useState<ImagePreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
-  const [showBefore, setShowBefore] = useState(false)
+  const [compareMode, setCompareMode] = useState<'edited' | 'before' | 'split'>('edited')
+  const [spaceHeld, setSpaceHeld] = useState(false)
+  const [splitPct, setSplitPct] = useState(50)
   const [tab, setTab] = useState<InspectorTab>('adjust')
   const [cropOpen, setCropOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -188,6 +316,10 @@ export default function ImageStudio(): JSX.Element {
   const [exportPattern, setExportPattern] = useState('{name}')
   const [exportDir, setExportDir] = useState<string | null>(null)
   const [exportJobId, setExportJobId] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [presetName, setPresetName] = useState('')
+  const [savingPreset, setSavingPreset] = useState(false)
+  const [activePresetId, setActivePresetId] = useState<string | null>(null)
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
 
   const past = useRef<ImageRecipe[]>([])
@@ -198,10 +330,10 @@ export default function ImageStudio(): JSX.Element {
   const lastNotifiedJob = useRef<string | null>(null)
 
   const exportJob = jobs.find((job) => job.id === exportJobId) ?? null
-  const exportBusy = exportJob?.status === 'queued' || exportJob?.status === 'running'
 
   const updateRecipe = useCallback(
     (updater: (previous: ImageRecipe) => ImageRecipe, options?: { coalesce?: boolean }) => {
+      setActivePresetId(null)
       setRecipe((previous) => {
         const now = Date.now()
         if (!options?.coalesce || now - lastPush.current > 700) {
@@ -245,7 +377,9 @@ export default function ImageStudio(): JSX.Element {
         setRecipe(freshRecipe())
         setPreview(null)
         setBeforePreview(null)
-        setShowBefore(false)
+        setCompareMode('edited')
+        setSpaceHeld(false)
+        setActivePresetId(null)
         setTab('adjust')
         setCropOpen(false)
         setZoom('fit')
@@ -328,7 +462,7 @@ export default function ImageStudio(): JSX.Element {
       .renderPreview({
         sourcePath: file.path,
         recipe: neutral,
-        maxSize: 1400,
+        maxSize: 1600,
         includeCrop: true,
         watermark: false
       })
@@ -376,6 +510,8 @@ export default function ImageStudio(): JSX.Element {
   useEffect(() => {
     if (!active || !file) return
     const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       const mod = event.ctrlKey || event.metaKey
       if (!mod) return
       if (event.key.toLowerCase() === 'z') {
@@ -390,6 +526,33 @@ export default function ImageStudio(): JSX.Element {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [active, file, undo, redo])
+
+  useEffect(() => {
+    if (!active || !file) return
+    const isTyping = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null
+      return Boolean(el?.closest('input, textarea, select, [contenteditable="true"]'))
+    }
+    const down = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+      if (isTyping(event.target)) return
+      event.preventDefault()
+      setSpaceHeld(true)
+    }
+    const up = (event: KeyboardEvent) => {
+      if (event.code === 'Space') setSpaceHeld(false)
+    }
+    const blur = () => setSpaceHeld(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+      setSpaceHeld(false)
+    }
+  }, [active, file])
 
   useEffect(() => {
     if (!exportJob || !exportJobId) return
@@ -491,6 +654,7 @@ export default function ImageStudio(): JSX.Element {
       toast.error(t('Set a watermark text first.'))
       return
     }
+    setExporting(true)
     try {
       const id = await window.pixelsound.jobs.enqueueImage({
         sourcePath: file.path,
@@ -502,7 +666,57 @@ export default function ImageStudio(): JSX.Element {
       setExportJobId(id)
     } catch (error) {
       toast.error(t('Export failed'), { description: stripIpcError(error) })
+    } finally {
+      setExporting(false)
     }
+  }
+
+  const sendToBatch = () => {
+    if (!file) return
+    setStudioRecipeForBatch(structuredClone(recipe), file.name)
+    setView('batch')
+    toast.success(t('Retouch recipe sent to batch'))
+  }
+
+  const applyCustomPreset = (preset: ImagePreset) => {
+    updateRecipe(() => structuredClone(preset.recipe))
+    setActivePresetId(preset.id)
+    toast.success(t('Preset applied'), { description: preset.name })
+  }
+
+  const saveCustomPreset = async () => {
+    const name = presetName.trim()
+    if (!name) return
+    setSavingPreset(true)
+    try {
+      const saved = await saveImagePreset({ name, recipe: structuredClone(recipe) })
+      setPresetName('')
+      setActivePresetId(saved.id)
+      toast.success(t('Preset saved'))
+    } catch (error) {
+      toast.error(t('Could not save preset'), { description: stripIpcError(error) })
+    } finally {
+      setSavingPreset(false)
+    }
+  }
+
+  const startWipe = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (effectiveCompare !== 'split') return
+    event.preventDefault()
+    const rect = event.currentTarget.getBoundingClientRect()
+    const update = (clientX: number) => {
+      if (rect.width <= 0) return
+      const pct = ((clientX - rect.left) / rect.width) * 100
+      setSplitPct(Math.min(98, Math.max(2, Math.round(pct * 10) / 10)))
+    }
+    update(event.clientX)
+    const move = (ev: PointerEvent) => update(ev.clientX)
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
   }
 
   const chooseOutputDir = async () => {
@@ -513,21 +727,29 @@ export default function ImageStudio(): JSX.Element {
     }
   }
 
-  const appliedPreview = showBefore ? beforePreview : preview
-  const fitScale = appliedPreview
+  const effectiveCompare: 'edited' | 'before' | 'split' = spaceHeld ? 'before' : compareMode
+  const showSplit = effectiveCompare === 'split' && Boolean(preview && beforePreview)
+  const basePreview = preview ?? beforePreview
+  const appliedPreview = effectiveCompare === 'before' && beforePreview ? beforePreview : preview
+  const fitScale = basePreview
     ? Math.max(
         0.04,
         Math.min(
-          (canvasSize.width - 72) / appliedPreview.width,
-          (canvasSize.height - 72) / appliedPreview.height,
+          (canvasSize.width - 72) / basePreview.width,
+          (canvasSize.height - 72) / basePreview.height,
           1
         )
       )
     : 1
-  const displayWidth = appliedPreview
+  const displayWidth = basePreview
     ? zoom === 'fit'
-      ? Math.round(appliedPreview.width * fitScale)
-      : Math.round((appliedPreview.width * zoom) / 100)
+      ? Math.round(basePreview.width * fitScale)
+      : Math.round((basePreview.width * zoom) / 100)
+    : 0
+  const displayHeight = basePreview
+    ? zoom === 'fit'
+      ? Math.round(basePreview.height * fitScale)
+      : Math.round((basePreview.height * zoom) / 100)
     : 0
   const fitPercent = Math.round(fitScale * 100)
   const changeZoom = (direction: -1 | 1) => {
@@ -598,7 +820,7 @@ export default function ImageStudio(): JSX.Element {
           />
           <div
             className={cn(
-              'relative overflow-hidden rounded-3xl border bg-surface/60 transition-all duration-200',
+              'relative overflow-hidden rounded-2xl border bg-surface/60 transition-all duration-200',
               dragging
                 ? 'border-accent/70 bg-accent/[0.04] shadow-glow'
                 : 'border-line/70 shadow-card'
@@ -616,7 +838,7 @@ export default function ImageStudio(): JSX.Element {
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line/70 bg-surface/90 shadow-card backdrop-blur">
                     <ImageIcon className="h-5 w-5 text-imageaccent" strokeWidth={1.6} />
                   </div>
-                  <span className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-raised text-[9px] font-semibold text-accent">
+                  <span className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-raised text-[10px] font-semibold text-accent">
                     +
                   </span>
                 </div>
@@ -650,7 +872,7 @@ export default function ImageStudio(): JSX.Element {
                 {['JPEG', 'PNG', 'WEBP', 'AVIF', 'TIFF', 'GIF'].map((format) => (
                   <span
                     key={format}
-                    className="rounded-md border border-line/60 bg-sunken/50 px-2 py-1 font-mono text-[8.5px] tracking-wide text-faint"
+                    className="rounded-md border border-line/60 bg-sunken/50 px-2 py-1 font-mono text-[10px] tracking-wide text-faint"
                   >
                     {format}
                   </span>
@@ -667,7 +889,7 @@ export default function ImageStudio(): JSX.Element {
                       <Check className="h-2.5 w-2.5 text-pos" strokeWidth={3} />
                       {t(title)}
                     </div>
-                    <p className="mt-1 text-[9px] leading-relaxed text-faint">{t(description)}</p>
+                    <p className="mt-1 text-[10px] leading-relaxed text-faint">{t(description)}</p>
                   </div>
                 ))}
               </div>
@@ -681,7 +903,7 @@ export default function ImageStudio(): JSX.Element {
               </div>
             ) : null}
           </div>
-          <div className="mt-3 flex items-center justify-center gap-1.5 text-[9.5px] text-faint">
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] text-faint">
             <Sparkles className="h-2.5 w-2.5 text-accent/70" />
             {t('A new project begins with a file.')}
           </div>
@@ -702,7 +924,7 @@ export default function ImageStudio(): JSX.Element {
         </div>
         <div className="min-w-0">
           <div className="max-w-[300px] truncate text-[11.5px] font-semibold text-ink">{file.name}</div>
-          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[8.5px] text-faint">
+          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-faint">
             <span className="uppercase">{file.ext}</span>
             <span className="h-2 w-px bg-line" />
             <span>
@@ -744,59 +966,78 @@ export default function ImageStudio(): JSX.Element {
             {t('Reset')}
           </Button>
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
-            icon={<Download className="h-3.5 w-3.5" />}
-            onClick={() => setTab('export')}
+            icon={<Layers3 className="h-3.5 w-3.5" />}
+            onClick={sendToBatch}
+            title={t('Send current retouch recipe to Batch Convert')}
           >
-            {t('Export')}
+            {t('Send to batch')}
           </Button>
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1">
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line/50 px-4">
-            <Button
-              variant="soft"
-              size="xs"
-              icon={<Crop className="h-3 w-3" />}
-              onClick={() => setCropOpen(true)}
-            >
-              {t('Crop')}
-            </Button>
-            <span className="mx-1.5 h-4 w-px bg-line/70" />
-            <IconButton label={t('Rotate left')} size="sm" onClick={() => rotate(false)}>
-              <RotateCcw className="h-3.5 w-3.5" />
-            </IconButton>
-            <IconButton label={t('Rotate right')} size="sm" onClick={() => rotate(true)}>
-              <RotateCw className="h-3.5 w-3.5" />
-            </IconButton>
-            <IconButton label={t('Flip horizontal')} size="sm" onClick={flipHorizontal}>
-              <FlipHorizontal2 className="h-3.5 w-3.5" />
-            </IconButton>
-            <IconButton label={t('Flip vertical')} size="sm" onClick={flipVertical}>
-              <FlipVertical2 className="h-3.5 w-3.5" />
-            </IconButton>
-            <span className="mx-1.5 h-4 w-px bg-line/70" />
-            <IconButton
-              label={t('Compare')}
+          <div
+            data-testid="studio-toolbar"
+            className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-line/50 px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <div className="shrink-0">
+              <Button
+                variant="soft"
+                size="xs"
+                icon={<Crop className="h-3 w-3" />}
+                onClick={() => setCropOpen(true)}
+              >
+                {t('Crop')}
+              </Button>
+            </div>
+            <span className="mx-1 h-4 w-px shrink-0 bg-line/70" />
+            <div className="flex shrink-0 items-center gap-0.5">
+              <IconButton label={t('Rotate left')} size="sm" onClick={() => rotate(false)}>
+                <RotateCcw className="h-3.5 w-3.5" />
+              </IconButton>
+              <IconButton label={t('Rotate right')} size="sm" onClick={() => rotate(true)}>
+                <RotateCw className="h-3.5 w-3.5" />
+              </IconButton>
+              <IconButton label={t('Flip horizontal')} size="sm" onClick={flipHorizontal}>
+                <FlipHorizontal2 className="h-3.5 w-3.5" />
+              </IconButton>
+              <IconButton label={t('Flip vertical')} size="sm" onClick={flipVertical}>
+                <FlipVertical2 className="h-3.5 w-3.5" />
+              </IconButton>
+            </div>
+            <span className="mx-1 h-4 w-px shrink-0 bg-line/70" />
+            <SegmentedControl
               size="sm"
-              active={showBefore}
-              onClick={() => setShowBefore((value) => !value)}
-              disabled={!beforePreview}
+              className="shrink-0"
+              value={effectiveCompare}
+              onChange={(value) => setCompareMode(value)}
+              options={[
+                { value: 'edited', label: t('After') },
+                { value: 'before', label: t('Before'), icon: <Eye className="h-3 w-3" /> },
+                {
+                  value: 'split',
+                  label: t('Split'),
+                  icon: <Columns2 className="h-3 w-3" />
+                }
+              ]}
+            />
+            <span
+              className="ml-1 hidden shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-faint xl:flex"
+              title={t('Hold Space to view original')}
             >
-              <Eye className="h-3.5 w-3.5" />
-            </IconButton>
-            {showBefore ? <Badge tone="warn">{t('Before')}</Badge> : null}
-            <div className="ml-auto flex items-center gap-0.5">
+              <Kbd>Space</Kbd>
+            </span>
+            <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-1">
               <IconButton label={t('Zoom out')} size="sm" onClick={() => changeZoom(-1)}>
                 <Minus className="h-3.5 w-3.5" />
               </IconButton>
               <button
                 type="button"
                 onClick={() => setZoom(zoom === 'fit' ? 100 : 'fit')}
-                className="h-7 min-w-[52px] rounded-md px-1 font-mono text-[9.5px] text-muted transition-colors hover:bg-ink/[0.05] hover:text-ink"
+                className="h-7 min-w-[48px] shrink-0 whitespace-nowrap rounded-md px-1 font-mono text-[10px] text-muted transition-colors hover:bg-ink/[0.05] hover:text-ink"
               >
                 {zoom === 'fit' ? t('Fit') : `${zoom}%`}
               </button>
@@ -809,21 +1050,60 @@ export default function ImageStudio(): JSX.Element {
           <div ref={canvasRef} className="checker relative min-h-0 flex-1 overflow-hidden">
             <div className="absolute inset-0 overflow-auto">
               <div className="flex min-h-full w-max min-w-full p-9">
-                {appliedPreview ? (
-                  <div className="relative m-auto">
-                    <img
-                      src={appliedPreview.dataUrl}
-                      alt=""
-                      draggable={false}
-                      className="block h-auto max-w-none select-none rounded-[2px] shadow-[0_30px_90px_-30px_rgba(0,0,0,0.95)] ring-1 ring-white/10"
-                      style={{ width: displayWidth || undefined }}
-                    />
-                    {showBefore ? (
-                      <div className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/55 px-2 py-1 text-[9px] font-medium text-white/85 backdrop-blur">
-                        {t('Before')}
+                {basePreview && appliedPreview ? (
+                  showSplit && preview && beforePreview ? (
+                    <div
+                      className="relative m-auto cursor-ew-resize touch-none select-none overflow-hidden rounded-[2px] shadow-[0_30px_90px_-30px_rgba(0,0,0,0.95)] ring-1 ring-white/10"
+                      style={{ width: displayWidth || undefined, height: displayHeight || undefined }}
+                      onPointerDown={startWipe}
+                      data-testid="split-wipe"
+                    >
+                      <img
+                        src={preview.dataUrl}
+                        alt=""
+                        draggable={false}
+                        className="absolute inset-0 block h-full w-full max-w-none select-none"
+                      />
+                      <img
+                        src={beforePreview.dataUrl}
+                        alt=""
+                        draggable={false}
+                        className="absolute inset-0 block h-full w-full max-w-none select-none"
+                        style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+                      />
+                      <div
+                        className="pointer-events-none absolute inset-y-0 w-px bg-white/90 shadow-[0_0_12px_rgba(0,0,0,0.85)]"
+                        style={{ left: `${splitPct}%` }}
+                      />
+                      <div
+                        className="pointer-events-none absolute top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-surface/95 text-ink shadow-float"
+                        style={{ left: `${splitPct}%` }}
+                      >
+                        <MoveHorizontal className="h-3.5 w-3.5" />
                       </div>
-                    ) : null}
-                  </div>
+                      <span className="pointer-events-none absolute left-3 top-3 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-[10px] font-medium text-white/90 backdrop-blur">
+                        {t('Before')}
+                      </span>
+                      <span className="pointer-events-none absolute right-3 top-3 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-[10px] font-medium text-white/90 backdrop-blur">
+                        {t('After')}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="relative m-auto">
+                      <img
+                        src={appliedPreview.dataUrl}
+                        alt=""
+                        draggable={false}
+                        className="block max-w-none select-none rounded-[2px] shadow-[0_30px_90px_-30px_rgba(0,0,0,0.95)] ring-1 ring-white/10"
+                        style={{ width: displayWidth || undefined, height: displayHeight || undefined }}
+                      />
+                      {effectiveCompare === 'before' ? (
+                        <div className="absolute left-3 top-3 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-[10px] font-medium text-white/90 backdrop-blur">
+                          {spaceHeld ? `${t('Before')} · Space` : t('Before')}
+                        </div>
+                      ) : null}
+                    </div>
+                  )
                 ) : (
                   <div className="m-auto flex flex-col items-center gap-3">
                     <Spinner className="h-5 w-5" />
@@ -833,17 +1113,14 @@ export default function ImageStudio(): JSX.Element {
               </div>
             </div>
             <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5">
-              <span className="rounded-md border border-line/60 bg-canvas/75 px-1.5 py-1 font-mono text-[8.5px] text-muted backdrop-blur">
-                {preview ? `${preview.width} × ${preview.height}` : '—'}
-              </span>
-              <span className="rounded-md border border-line/60 bg-canvas/75 px-1.5 py-1 text-[8.5px] text-faint backdrop-blur">
-                {t('Original file is never modified')}
+              <span className="rounded-md border border-line/60 bg-canvas/75 px-1.5 py-1 font-mono text-[10px] text-muted backdrop-blur">
+                {file ? `${exportDims.width} × ${exportDims.height}` : '—'}
               </span>
             </div>
             {previewLoading ? (
               <div
                 data-testid="preview-rendering"
-                className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5 rounded-md border border-line/60 bg-canvas/80 px-2 py-1.5 text-[9px] text-muted shadow-card backdrop-blur"
+                className="pointer-events-none absolute right-3 top-3 flex items-center gap-1.5 rounded-md border border-line/60 bg-canvas/80 px-2 py-1.5 text-[10px] text-muted shadow-card backdrop-blur"
               >
                 <Loader2 className="h-3 w-3 animate-spin text-accent" />
                 {t('Processing')}
@@ -860,11 +1137,12 @@ export default function ImageStudio(): JSX.Element {
           </div>
         </section>
 
-        <aside className="flex w-[344px] shrink-0 flex-col border-l border-line/50 bg-surface/45">
-          <Tabs value={tab} onChange={setTab} tabs={tabs} className="px-2" />
+        <aside className="flex w-[300px] shrink-0 flex-col border-l border-line/50 bg-surface/45 xl:w-[336px]">
+          <Tabs value={tab} onChange={setTab} tabs={tabs} className="px-1.5" />
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === 'adjust' ? (
-              <div className="space-y-5">
+              <div className="space-y-4">
+                <RgbHistogram dataUrl={preview?.dataUrl ?? ''} />
                 <div>
                   <SectionLabel
                     right={
@@ -877,7 +1155,7 @@ export default function ImageStudio(): JSX.Element {
                             effect: 'none'
                           }))
                         }
-                        className="text-[9.5px] font-medium text-faint transition-colors hover:text-ink"
+                        className="text-[10.5px] font-medium text-faint transition-colors hover:text-ink"
                       >
                         {t('Reset')}
                       </button>
@@ -891,6 +1169,8 @@ export default function ImageStudio(): JSX.Element {
                       value={recipe.adjust.brightness}
                       min={-100}
                       max={100}
+                      defaultValue={0}
+                      resetHint={t('Double-click to reset')}
                       onChange={(value) => setAdjust('brightness', value)}
                       formatValue={(value) => `${value > 0 ? '+' : ''}${value}`}
                     />
@@ -899,6 +1179,8 @@ export default function ImageStudio(): JSX.Element {
                       value={recipe.adjust.contrast}
                       min={-100}
                       max={100}
+                      defaultValue={0}
+                      resetHint={t('Double-click to reset')}
                       onChange={(value) => setAdjust('contrast', value)}
                       formatValue={(value) => `${value > 0 ? '+' : ''}${value}`}
                     />
@@ -907,6 +1189,8 @@ export default function ImageStudio(): JSX.Element {
                       value={recipe.adjust.saturation}
                       min={-100}
                       max={100}
+                      defaultValue={0}
+                      resetHint={t('Double-click to reset')}
                       onChange={(value) => setAdjust('saturation', value)}
                       formatValue={(value) => `${value > 0 ? '+' : ''}${value}`}
                     />
@@ -915,6 +1199,8 @@ export default function ImageStudio(): JSX.Element {
                       value={recipe.adjust.temperature}
                       min={-100}
                       max={100}
+                      defaultValue={0}
+                      resetHint={t('Double-click to reset')}
                       onChange={(value) => setAdjust('temperature', value)}
                       formatValue={(value) => `${value > 0 ? '+' : ''}${value}`}
                     />
@@ -923,6 +1209,8 @@ export default function ImageStudio(): JSX.Element {
                       value={recipe.adjust.sharpen}
                       min={0}
                       max={100}
+                      defaultValue={0}
+                      resetHint={t('Double-click to reset')}
                       onChange={(value) => setAdjust('sharpen', value)}
                       formatValue={(value) => `${value}`}
                     />
@@ -937,21 +1225,15 @@ export default function ImageStudio(): JSX.Element {
                     options={watermarkModeOptions}
                   />
                 </div>
-                <div className="rounded-xl border border-line/60 bg-raised/45 p-3">
-                  <div className="flex items-center gap-2 text-[10px] font-medium text-muted">
-                    <Sparkles className="h-3 w-3 text-accent" />
-                    {t('Film-grade color')}
-                  </div>
-                  <p className="mt-1.5 text-[9.5px] leading-relaxed text-faint">
-                    {t('Color adjustments are applied to the original resolution on export.')}
-                  </p>
-                </div>
+                <p className="text-[10px] leading-relaxed text-faint">
+                  {t('Double-click a label to reset. Color edits apply at full resolution on export.')}
+                </p>
               </div>
             ) : null}
 
             {tab === 'filters' ? (
               <div>
-                <SectionLabel right={<span className="text-[9px] text-faint">{t('Presets')}</span>}>
+                <SectionLabel right={<span className="text-[10px] text-faint">{t('Presets')}</span>}>
                   {t('Filter previews')}
                 </SectionLabel>
                 <div className="grid grid-cols-2 gap-2">
@@ -979,11 +1261,11 @@ export default function ImageStudio(): JSX.Element {
                             <div className="h-full w-full bg-[linear-gradient(135deg,rgb(var(--c-line)/0.4),transparent)]" />
                           )}
                           {selected ? (
-                            <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white shadow">
+                            <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-canvas shadow">
                               <Check className="h-2.5 w-2.5" strokeWidth={3} />
                             </span>
                           ) : null}
-                          <span className="absolute left-1.5 top-1.5 rounded bg-black/35 px-1 py-0.5 font-mono text-[7px] text-white/60 backdrop-blur-sm">
+                          <span className="absolute left-1.5 top-1.5 rounded bg-black/50 px-1 py-0.5 font-mono text-[10px] leading-tight text-white/80 backdrop-blur-sm">
                             {String(index + 1).padStart(2, '0')}
                           </span>
                         </div>
@@ -996,9 +1278,81 @@ export default function ImageStudio(): JSX.Element {
                     )
                   })}
                 </div>
-                <p className="mt-3 text-[9px] leading-relaxed text-faint">
+                <p className="mt-2.5 text-[10px] leading-relaxed text-faint">
                   {t('Filters are built from precise tonal recipes — no destructive pixels.')}
                 </p>
+
+                <div className="mt-5 border-t border-line/60 pt-4">
+                  <SectionLabel right={<span className="font-mono text-[10px] text-faint">{imagePresets.length}/50</span>}>
+                    {t('Custom presets')}
+                  </SectionLabel>
+                  {imagePresets.length > 0 ? (
+                    <div className="mb-2.5 divide-y divide-line/50 overflow-hidden rounded-xl border border-line/70 bg-raised/30">
+                      {imagePresets.map((preset) => (
+                        <div
+                          key={preset.id}
+                          className={cn(
+                            'flex items-center gap-1.5 px-2.5 py-1.5 transition-colors',
+                            activePresetId === preset.id ? 'bg-accent/[0.08]' : 'hover:bg-ink/[0.03]'
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => applyCustomPreset(preset)}
+                            className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                          >
+                            <span className={cn('truncate text-[11.5px] font-medium', activePresetId === preset.id ? 'text-accent' : 'text-ink')}>
+                              {preset.name}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] uppercase text-faint">
+                              {preset.recipe.output.format}
+                            </span>
+                          </button>
+                          <IconButton
+                            label={t('Delete preset')}
+                            size="sm"
+                            variant="danger"
+                            className="h-6 w-6"
+                            onClick={() => {
+                              void removePreset('image', preset.id)
+                                .then(() => {
+                                  if (activePresetId === preset.id) setActivePresetId(null)
+                                })
+                                .catch((error) =>
+                                  toast.error(t('Could not delete preset'), { description: stripIpcError(error) })
+                                )
+                            }}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </IconButton>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={presetName}
+                      maxLength={48}
+                      placeholder={t('Preset name')}
+                      onChange={(event) => setPresetName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void saveCustomPreset()
+                      }}
+                      className="h-8 min-w-0 flex-1 text-[11.5px]"
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<BookmarkPlus className="h-3.5 w-3.5" />}
+                      disabled={!presetName.trim()}
+                      loading={savingPreset}
+                      onClick={() => void saveCustomPreset()}
+                      className="shrink-0"
+                    >
+                      {t('Save preset')}
+                    </Button>
+                  </div>
+                </div>
               </div>
             ) : null}
 
@@ -1032,9 +1386,10 @@ export default function ImageStudio(): JSX.Element {
                   />
                 </Field>
                 <Field label={t('Position')}>
-                  <div className="grid w-[150px] grid-cols-3 gap-1.5">
+                  <div className="grid w-full grid-cols-3 gap-1.5">
                     {WATERMARK_POSITIONS.map((position) => {
                       const selected = recipe.watermark.position === position
+                      const posIndex = WATERMARK_POSITIONS.indexOf(position)
                       return (
                         <button
                           key={position}
@@ -1048,30 +1403,41 @@ export default function ImageStudio(): JSX.Element {
                             }))
                           }
                           className={cn(
-                            'flex h-8 items-center justify-center rounded-md border transition-all',
+                            'flex h-10 items-center justify-center rounded-lg border transition-all',
                             selected
                               ? 'border-accent/70 bg-accent/12'
                               : 'border-line/70 bg-sunken/50 hover:border-line'
                           )}
                         >
-                          <span
-                            className={cn(
-                              'h-1 w-3.5 rounded-full',
-                              selected ? 'bg-accent' : 'bg-faint/40'
-                            )}
-                          />
+                          <span className="grid grid-cols-3 gap-[3px]">
+                            {Array.from({ length: 9 }, (_, dot) => (
+                              <span
+                                key={dot}
+                                className={cn(
+                                  'h-1 w-1 rounded-[1px]',
+                                  dot === posIndex
+                                    ? selected
+                                      ? 'bg-accent'
+                                      : 'bg-muted'
+                                    : 'bg-line'
+                                )}
+                              />
+                            ))}
+                          </span>
                         </button>
                       )
                     })}
                   </div>
                 </Field>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-4">
                   <SliderField
                     label={t('Font size')}
                     value={recipe.watermark.size}
                     min={1.5}
                     max={14}
                     step={0.1}
+                    defaultValue={3.2}
+                    resetHint={t('Double-click to reset')}
                     onChange={(value) =>
                       updateRecipe(
                         (previous) => ({
@@ -1088,6 +1454,8 @@ export default function ImageStudio(): JSX.Element {
                     value={recipe.watermark.opacity}
                     min={5}
                     max={100}
+                    defaultValue={82}
+                    resetHint={t('Double-click to reset')}
                     onChange={(value) =>
                       updateRecipe(
                         (previous) => ({
@@ -1100,13 +1468,15 @@ export default function ImageStudio(): JSX.Element {
                     formatValue={(value) => `${value}%`}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-4">
                   <SliderField
                     label={t('Margin')}
                     value={recipe.watermark.margin}
                     min={0}
                     max={10}
                     step={0.1}
+                    defaultValue={3}
+                    resetHint={t('Double-click to reset')}
                     onChange={(value) =>
                       updateRecipe(
                         (previous) => ({
@@ -1156,7 +1526,7 @@ export default function ImageStudio(): JSX.Element {
                     ]}
                   />
                 </Field>
-                <p className="text-[9px] leading-relaxed text-faint">
+                <p className="text-[10px] leading-relaxed text-faint">
                   {t('Watermark preview is rendered live on the canvas.')}
                 </p>
               </div>
@@ -1196,6 +1566,8 @@ export default function ImageStudio(): JSX.Element {
                     value={recipe.output.quality}
                     min={40}
                     max={100}
+                    defaultValue={DEFAULT_IMAGE_OUTPUT.quality}
+                    resetHint={t('Double-click to reset')}
                     onChange={(value) =>
                       updateRecipe(
                         (previous) => ({
@@ -1254,7 +1626,7 @@ export default function ImageStudio(): JSX.Element {
                             }
                             className="pr-10"
                           />
-                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[9px] text-faint">
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] text-faint">
                             px
                           </span>
                         </div>
@@ -1264,6 +1636,8 @@ export default function ImageStudio(): JSX.Element {
                           value={recipe.output.resizeValue}
                           min={10}
                           max={300}
+                          defaultValue={100}
+                          resetHint={t('Double-click to reset')}
                           onChange={(value) =>
                             updateRecipe(
                               (previous) => ({
@@ -1312,7 +1686,7 @@ export default function ImageStudio(): JSX.Element {
                             previous ? `${previous}{${token}}` : `{${token}}`
                           )
                         }
-                        className="rounded border border-line/60 bg-sunken/50 px-1.5 py-0.5 font-mono text-[8px] text-faint transition-colors hover:border-line hover:text-ink"
+                        className="rounded border border-line/60 bg-sunken/50 px-1.5 py-0.5 font-mono text-[10px] text-faint transition-colors hover:border-line hover:text-ink"
                       >
                         {`{${token}}`}
                       </button>
@@ -1329,7 +1703,7 @@ export default function ImageStudio(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => void chooseOutputDir()}
-                      className="shrink-0 rounded-md border border-line/70 bg-raised px-2 py-1 text-[9px] font-medium text-muted transition-colors hover:text-ink"
+                      className="shrink-0 rounded-md border border-line/70 bg-raised px-2 py-1 text-[10px] font-medium text-muted transition-colors hover:text-ink"
                     >
                       {t('Choose folder')}
                     </button>
@@ -1337,7 +1711,7 @@ export default function ImageStudio(): JSX.Element {
                       <button
                         type="button"
                         onClick={() => setExportDir(null)}
-                        className="shrink-0 rounded-md px-1.5 py-1 text-[9px] text-faint transition-colors hover:text-ink"
+                        className="shrink-0 rounded-md px-1.5 py-1 text-[10px] text-faint transition-colors hover:text-ink"
                       >
                         {t('Use default')}
                       </button>
@@ -1345,91 +1719,86 @@ export default function ImageStudio(): JSX.Element {
                   </div>
                 </Field>
 
-                {exportJob ? (
-                  <div className="rounded-xl border border-line/70 bg-sunken/35 p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-medium text-ink">
-                        {exportJob.status === 'completed'
-                          ? t('Export complete')
-                          : exportJob.status === 'failed'
-                            ? t('Export failed')
-                            : t('Exporting…')}
-                      </span>
-                      <Badge
-                        tone={
-                          exportJob.status === 'completed'
-                            ? 'pos'
-                            : exportJob.status === 'failed'
-                              ? 'neg'
-                              : 'accent'
-                        }
-                      >
-                        {t(
-                          exportJob.status === 'queued'
-                            ? 'Queued'
-                            : exportJob.status === 'running'
-                              ? 'Processing'
-                              : exportJob.status === 'completed'
-                                ? 'Completed'
-                                : exportJob.status === 'failed'
-                                  ? 'Failed'
-                                  : 'Canceled'
-                        )}
-                      </Badge>
-                    </div>
-                    <ProgressBar
-                      className="mt-2.5"
-                      value={exportJob.status === 'completed' ? 1 : exportJob.progress}
-                      indeterminate={exportBusy && exportJob.progress < 0.02}
-                    />
-                    {exportJob.status === 'completed' && exportJob.outputPath ? (
-                      <div className="mt-2.5 flex items-center justify-between gap-2">
-                        <span className="truncate font-mono text-[8.5px] text-faint" title={exportJob.outputPath}>
-                          {shortPath(exportJob.outputPath)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void window.pixelsound.system.showItemInFolder(exportJob.outputPath!)
-                          }
-                          className="shrink-0 text-[9px] font-medium text-accent hover:underline"
-                        >
-                          {t('Reveal')}
-                        </button>
-                      </div>
-                    ) : null}
-                    {exportJob.status === 'failed' ? (
-                      <div className="mt-2 flex items-start justify-between gap-2">
-                        <span className="min-w-0 flex-1 text-[9px] leading-relaxed text-neg/80">
-                          {exportJob.error}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void retryJob(exportJob.id)}
-                          className="shrink-0 text-[9px] font-medium text-accent hover:underline"
-                        >
-                          {t('Retry')}
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <Button
-                  variant="primary"
-                  className="w-full"
-                  icon={<Download className="h-3.5 w-3.5" />}
-                  onClick={() => void handleExport()}
-                  disabled={exportBusy}
-                  loading={exportBusy}
-                >
-                  {exportBusy ? t('Exporting…') : t('Export image')}
-                </Button>
-                <p className="text-center text-[9px] leading-relaxed text-faint">
-                  {t('Original file is never modified')} · {exportDims.width} × {exportDims.height}
+                <p className="rounded-xl border border-line/60 bg-raised/35 p-3 text-[10.5px] leading-relaxed text-muted">
+                  {t('Exports run in the background queue. You can queue another export immediately.')}
                 </p>
               </div>
             ) : null}
+          </div>
+
+          <div className="shrink-0 space-y-2.5 border-t border-line/80 bg-surface px-4 py-3">
+            {exportJob ? (
+              <div className="rounded-lg border border-line/70 bg-sunken/45 px-2.5 py-2">
+                {exportJob.status === 'completed' ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-pos">
+                      <Check className="h-3 w-3" strokeWidth={2.5} />
+                      {t('Export complete')}
+                    </span>
+                    {exportJob.outputPath ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void window.pixelsound.system.showItemInFolder(exportJob.outputPath!)
+                        }
+                        className="text-[11px] font-medium text-accent hover:underline"
+                      >
+                        {t('Reveal')}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : exportJob.status === 'failed' || exportJob.status === 'canceled' ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-neg">{t('Export failed')}</span>
+                    <button
+                      type="button"
+                      onClick={() => void retryJob(exportJob.id)}
+                      className="text-[11px] font-medium text-accent hover:underline"
+                    >
+                      {t('Retry')}
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="flex items-center justify-between text-[10.5px] text-muted">
+                      <span>{exportJob.status === 'queued' ? t('Queued') : t('Exporting…')}</span>
+                      <span className="font-mono">{Math.round(exportJob.progress * 100)}%</span>
+                    </div>
+                    <ProgressBar
+                      className="mt-1.5 h-1"
+                      value={exportJob.progress}
+                      indeterminate={exportJob.status === 'running' && exportJob.progress < 0.02}
+                    />
+                  </div>
+                )}
+                {exportJob.status === 'completed' && exportJob.outputPath ? (
+                  <div className="mt-1 truncate font-mono text-[10px] text-faint" title={exportJob.outputPath}>
+                    {shortPath(exportJob.outputPath)}
+                  </div>
+                ) : exportJob.status === 'failed' && exportJob.error ? (
+                  <div className="mt-1 line-clamp-2 text-[10px] leading-snug text-neg/80">{exportJob.error}</div>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-faint">
+              <span className="shrink-0 whitespace-nowrap uppercase text-muted">
+                {recipe.output.format}
+                {recipe.output.format !== 'png' ? ` · Q${recipe.output.quality}` : ''} · {exportDims.width} × {exportDims.height}
+              </span>
+              <span className="min-w-0 truncate text-right" title={folderLabel}>{folderLabel}</span>
+            </div>
+            <Button
+              variant="primary"
+              className="w-full"
+              icon={<Download className="h-3.5 w-3.5" />}
+              onClick={() => void handleExport()}
+              loading={exporting}
+            >
+              {t('Export image')}
+            </Button>
+            <p className="text-center text-[10px] leading-none text-faint">
+              {t('Original file is never modified')}
+            </p>
           </div>
         </aside>
       </div>

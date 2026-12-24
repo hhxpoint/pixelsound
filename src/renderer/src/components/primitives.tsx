@@ -67,12 +67,12 @@ type Size = 'xs' | 'sm' | 'md' | 'lg'
 
 const variantClasses: Record<Variant, string> = {
   primary:
-    'border border-white/10 bg-accent text-white shadow-[0_10px_28px_-12px_rgb(var(--c-accent)/0.85)] hover:brightness-110',
+    'border border-ink bg-ink text-canvas shadow-[0_10px_26px_-14px_rgb(0_0_0/0.85)] hover:opacity-90',
   secondary:
-    'border border-line/90 bg-raised text-ink shadow-sm hover:border-line hover:bg-stripe',
+    'border border-line bg-raised text-ink shadow-sm hover:border-faint/50 hover:bg-stripe',
   ghost: 'border border-transparent bg-transparent text-muted hover:bg-ink/[0.055] hover:text-ink',
   danger: 'border border-neg/30 bg-neg/10 text-neg hover:bg-neg/20',
-  soft: 'border border-accent/25 bg-accent/10 text-accent hover:bg-accent/[0.16]',
+  soft: 'border border-accent/30 bg-accent/10 text-accent hover:bg-accent/[0.16]',
   success: 'border border-pos/25 bg-pos/10 text-pos hover:bg-pos/[0.16]'
 }
 
@@ -434,28 +434,46 @@ export function SliderField({
   min,
   max,
   step = 1,
+  defaultValue,
   onChange,
   onCommit,
   formatValue,
   disabled,
-  hint
+  hint,
+  resetHint
 }: {
   label: ReactNode
   value: number
   min: number
   max: number
   step?: number
+  defaultValue?: number
   onChange: (value: number) => void
   onCommit?: () => void
   formatValue?: (value: number) => string
   disabled?: boolean
   hint?: ReactNode
+  resetHint?: string
 }): JSX.Element {
+  const canReset = defaultValue !== undefined && !disabled
   return (
     <div className={cn('space-y-2', disabled && 'opacity-50')}>
       <div className="flex items-center justify-between">
-        <span className="text-[11.5px] font-medium text-muted">{label}</span>
-        <span className="font-mono text-[10.5px] tabular-nums text-faint">
+        <span
+          title={canReset ? resetHint ?? 'Double-click to reset' : undefined}
+          onDoubleClick={() => {
+            if (!canReset || defaultValue === undefined) return
+            onChange(defaultValue)
+            onCommit?.()
+          }}
+          className={cn(
+            'text-[11.5px] font-medium text-muted select-none',
+            canReset && 'cursor-default hover:text-ink'
+          )}
+        >
+          {label}
+        </span>
+        <span className="font-mono text-[11px] tabular-nums text-muted">
           {formatValue ? formatValue(value) : value > 0 ? `+${value}` : value}
         </span>
       </div>
@@ -472,9 +490,9 @@ export function SliderField({
         <SliderPrimitive.Track className="relative h-[3px] w-full grow overflow-hidden rounded-full bg-stripe">
           <SliderPrimitive.Range className="absolute h-full rounded-full bg-accent" />
         </SliderPrimitive.Track>
-        <SliderPrimitive.Thumb className="focus-ring block h-3.5 w-3.5 rounded-full border border-white/25 bg-ink shadow-[0_1px_5px_rgb(0_0_0/0.5)] transition hover:scale-110" />
+        <SliderPrimitive.Thumb className="focus-ring block h-3.5 w-3.5 rounded-full border border-black/25 bg-ink shadow-[0_0_0_2px_rgb(var(--c-surface)),0_1px_5px_rgb(0_0_0/0.5)] transition hover:scale-110" />
       </SliderPrimitive.Root>
-      {hint ? <p className="text-[10px] leading-relaxed text-faint">{hint}</p> : null}
+      {hint ? <p className="text-[10.5px] leading-relaxed text-faint">{hint}</p> : null}
     </div>
   )
 }
@@ -504,7 +522,7 @@ export function Switch({
         'focus-ring relative h-[18px] w-[32px] shrink-0 rounded-full border transition-colors data-[state=checked]:border-accent/50 data-[state=checked]:bg-accent data-[state=unchecked]:border-line data-[state=unchecked]:bg-stripe disabled:opacity-40'
       )}
     >
-      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[2px] rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-[16px]" />
+      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[2px] rounded-full bg-ink shadow-sm transition-transform data-[state=checked]:translate-x-[16px] data-[state=checked]:bg-canvas" />
     </SwitchPrimitive.Root>
   )
 }
@@ -559,7 +577,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       className={cn(
-        'inline-flex rounded-lg border border-line/70 bg-sunken/50 p-0.5',
+        'inline-flex rounded-lg border border-line/70 bg-sunken p-0.5',
         fullWidth && 'flex w-full',
         className
       )}
@@ -572,11 +590,11 @@ export function SegmentedControl<T extends string>({
             type="button"
             onClick={() => onChange(option.value)}
             className={cn(
-              'btn-press focus-ring inline-flex items-center justify-center gap-1.5 rounded-md font-medium',
+              'btn-press focus-ring inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium [&>svg]:shrink-0',
               size === 'sm' ? 'h-7 px-2 text-[10.5px]' : 'h-7 px-2.5 text-[11px]',
               fullWidth && 'flex-1',
               active
-                ? 'bg-raised text-ink shadow-sm ring-1 ring-line/70'
+                ? 'bg-raised text-ink shadow-sm ring-1 ring-line'
                 : 'text-muted hover:text-ink'
             )}
           >
@@ -601,7 +619,12 @@ export function Tabs<T extends string>({
   className?: string
 }): JSX.Element {
   return (
-    <div className={cn('flex items-center gap-0.5 border-b border-line/60', className)}>
+    <div
+      className={cn(
+        'flex items-center gap-0.5 overflow-x-auto border-b border-line/60 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        className
+      )}
+    >
       {tabs.map((tab) => {
         const active = tab.value === value
         return (
@@ -610,14 +633,14 @@ export function Tabs<T extends string>({
             type="button"
             onClick={() => onChange(tab.value)}
             className={cn(
-              'relative flex h-9 items-center gap-1.5 px-3 text-[11.5px] font-medium transition-colors',
+              'relative flex h-9 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] font-medium transition-colors [&>svg]:shrink-0',
               active ? 'text-ink' : 'text-muted hover:text-ink'
             )}
           >
             {tab.icon}
             {tab.label}
             {typeof tab.count === 'number' ? (
-              <span className="rounded bg-ink/5 px-1 font-mono text-[9px] text-faint">{tab.count}</span>
+              <span className="rounded bg-ink/5 px-1 font-mono text-[10px] text-faint">{tab.count}</span>
             ) : null}
             {active ? (
               <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />

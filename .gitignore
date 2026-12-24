@@ -16,3 +16,4 @@ build/icon-*.png
 *.part-*
 
 *.tsbuildinfo
+*.miora

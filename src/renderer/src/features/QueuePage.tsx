@@ -113,16 +113,16 @@ function JobRow({ job }: { job: Job }): JSX.Element {
               {t(STATUS_LABELS[job.status])}
             </Badge>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[8.5px] text-faint">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[10px] text-faint">
             <span>{job.detail}</span>
             <span className="h-2 w-px bg-line/70" />
             <span>{formatRelativeTime(job.finishedAt ?? job.createdAt, locale)}</span>
             {active ? (
               <>
                 <span className="h-2 w-px bg-line/70" />
-                <span className={job.status === 'running' ? 'text-accent/80' : ''}>
-                  {job.status === 'running' ? `${percent}%` : t('Queued jobs will start when a slot is free.')}
-                </span>
+                {job.status === 'queued' ? (
+                  <span>{t('Queued jobs will start when a slot is free.')}</span>
+                ) : null}
               </>
             ) : null}
           </div>
@@ -132,10 +132,10 @@ function JobRow({ job }: { job: Job }): JSX.Element {
           {job.status === 'completed' && job.outputPath ? (
             <>
               <span className="hidden text-right sm:block">
-                <span className="block font-mono text-[9px] text-muted">
+                <span className="block font-mono text-[10px] text-muted">
                   {formatBytes(job.outputSize)}
                 </span>
-                <span className="block max-w-[170px] truncate text-[8px] text-faint" title={job.outputPath}>
+                <span className="block max-w-[170px] truncate text-[10px] text-faint" title={job.outputPath}>
                   {shortPath(job.outputPath)}
                 </span>
               </span>
@@ -174,14 +174,14 @@ function JobRow({ job }: { job: Job }): JSX.Element {
             value={job.progress}
             indeterminate={job.status === 'running' && job.progress < 0.03}
           />
-          <span className="w-8 shrink-0 text-right font-mono text-[8.5px] text-faint">
+          <span className="w-9 shrink-0 text-right font-mono text-[10px] text-muted">
             {percent}%
           </span>
         </div>
       ) : null}
 
       {job.status === 'failed' && job.error ? (
-        <div className="ml-12 mt-2 rounded-md border border-neg/15 bg-neg/[0.045] px-2.5 py-1.5 text-[9px] leading-relaxed text-neg/85">
+        <div className="ml-12 mt-2 rounded-md border border-neg/15 bg-neg/[0.045] px-2.5 py-1.5 text-[10px] leading-relaxed text-neg/85">
           {job.error}
         </div>
       ) : null}
@@ -223,7 +223,7 @@ export default function QueuePage(): JSX.Element {
           actions={
             <>
               {activeJobs.length > 0 ? (
-                <span className="flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/[0.07] px-2.5 py-1 text-[9.5px] font-medium text-accent">
+                <span className="flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/[0.07] px-2.5 py-1 text-[10px] font-medium text-accent">
                   <span className="relative flex h-1.5 w-1.5">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
                     <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
@@ -253,7 +253,7 @@ export default function QueuePage(): JSX.Element {
           ].map((stat) => (
             <Panel key={stat.label} className="flex items-center justify-between px-4 py-3">
               <span className="text-[10px] font-medium text-faint">{stat.label}</span>
-              <span className={cn('stat-value text-[20px] font-semibold', stat.tone)}>
+              <span className={cn('font-editorial text-[28px] font-normal leading-none', stat.tone)}>
                 {stat.value}
               </span>
             </Panel>
@@ -315,7 +315,7 @@ export default function QueuePage(): JSX.Element {
           )}
         </Panel>
         {sorted.length > 0 ? (
-          <p className="mt-3 px-1 text-[9px] leading-relaxed text-faint">
+          <p className="mt-3 px-1 text-[10px] leading-relaxed text-faint">
             {t('Queue will process files in the background.')} · {t('Canceled jobs keep their source files untouched.')}
           </p>
         ) : null}
