@@ -33,10 +33,16 @@ fs.writeFileSync(
 )
 
 const executablePath = path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
+// Host environments that are themselves Electron apps (IDEs, AI assistants)
+// leak ELECTRON_RUN_AS_NODE=1, which would make our binary boot as plain
+// Node and crash on `electron.app`. Strip it so the app boots as Electron.
+const launchEnv = { ...process.env, PIXELSOUND_USER_DATA: userData }
+delete launchEnv.ELECTRON_RUN_AS_NODE
+delete launchEnv.ELECTRON_NO_ATTACH_CONSOLE
 const app = await electron.launch({
   executablePath,
   args: [root],
-  env: { ...process.env, PIXELSOUND_USER_DATA: userData }
+  env: launchEnv
 })
 const page = await app.firstWindow()
 const failures = []
