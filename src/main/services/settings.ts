@@ -1,8 +1,8 @@
 import os from 'node:os'
 import path from 'node:path'
-import log from 'electron-log/main'
 import type { AppSettings } from '../../shared/types'
-import { readJson, writeJsonAtomic } from './jsonFile'
+import { readJson } from './jsonFile'
+import { StagedJsonStore } from './stagedJsonStore'
 
 const DEFAULT_SETTINGS: AppSettings = {
   language: 'auto',
@@ -16,37 +16,69 @@ const DEFAULT_SETTINGS: AppSettings = {
   confirmOnClose: true
 }
 
-function sanitize(input: Partial<AppSettings> | null): AppSettings {
-  const merged = { ...DEFAULT_SETTINGS, ...(input ?? {}) }
+function intInRange(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number.NaN
+  if (!Number.isFinite(n)) return fallback
+  return Math.max(min, Math.min(max, Math.round(n)))
+}
+
+export function sanitizeSettings(input: Partial<AppSettings> | null | undefined): AppSettings {
+  const raw = input && typeof input === 'object' && !Array.isArray(input) ? input : {}
+  const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...raw }
   return {
-    language: ['auto', 'zh', 'en'].includes(merged.language) ? merged.language : 'auto',
-    theme: ['dark', 'light', 'system'].includes(merged.theme) ? merged.theme : 'dark',
+    language: ['auto', 'zh', 'en'].includes(merged.language as string)
+      ? (merged.language as AppSettings['language'])
+      : 'auto',
+    theme: ['dark', 'light', 'system'].includes(merged.theme as string)
+      ? (merged.theme as AppSettings['theme'])
+      : 'dark',
     outputMode: merged.outputMode === 'custom' ? 'custom' : 'source',
     customOutputDir:
       typeof merged.customOutputDir === 'string' && merged.customOutputDir.trim()
-        ? merged.customOutputDir
+        ? merged.customOutputDir.trim().slice(0, 1024)
         : null,
-    imageConcurrency: Math.max(1, Math.min(8, Math.round(Number(merged.imageConcurrency) || 3))),
-    audioConcurrency: Math.max(1, Math.min(6, Math.round(Number(merged.audioConcurrency) || 2))),
-    notifications: Boolean(merged.notifications),
-    revealAfterExport: Boolean(merged.revealAfterExport),
-    confirmOnClose: Boolean(merged.confirmOnClose)
+    imageConcurrency: intInRange(
+      merged.imageConcurrency,
+      1,
+      8,
+      DEFAULT_SETTINGS.imageConcurrency
+    ),
+    audioConcurrency: intInRange(
+      merged.audioConcurrency,
+      1,
+      6,
+      DEFAULT_SETTINGS.audioConcurrency
+    ),
+    notifications:
+      typeof merged.notifications === 'boolean'
+        ? merged.notifications
+        : DEFAULT_SETTINGS.notifications,
+    revealAfterExport:
+      typeof merged.revealAfterExport === 'boolean'
+        ? merged.revealAfterExport
+        : DEFAULT_SETTINGS.revealAfterExport,
+    confirmOnClose:
+      typeof merged.confirmOnClose === 'boolean'
+        ? merged.confirmOnClose
+        : DEFAULT_SETTINGS.confirmOnClose
   }
 }
 
 export class SettingsStore {
-  private data: AppSettings = { ...DEFAULT_SETTINGS }
-  private filePath = ''
-  private writeChain: Promise<void> = Promise.resolve()
+  private store = new StagedJsonStore<AppSettings>(
+    DEFAULT_SETTINGS,
+    (value) => ({ ...value }),
+    'settings'
+  )
   private listeners = new Set<(settings: AppSettings) => void>()
 
   async init(userDataDir: string): Promise<void> {
-    this.filePath = path.join(userDataDir, 'settings.json')
-    this.data = sanitize(await readJson<Partial<AppSettings>>(this.filePath))
+    const filePath = path.join(userDataDir, 'settings.json')
+    this.store.attachFile(filePath, sanitizeSettings(await readJson<Partial<AppSettings>>(filePath)))
   }
 
   get(): AppSettings {
-    return { ...this.data }
+    return this.store.getCommitted()
   }
 
   onChange(listener: (settings: AppSettings) => void): () => void {
@@ -55,16 +87,13 @@ export class SettingsStore {
   }
 
   async update(patch: Partial<AppSettings>): Promise<AppSettings> {
-    this.data = sanitize({ ...this.data, ...patch })
-    const snapshot = this.get()
-    // Chain writes so concurrent updates cannot interleave. A failed disk
-    // write is logged and does not poison later writes in the chain.
-    this.writeChain = this.writeChain
-      .then(() => writeJsonAtomic(this.filePath, this.data))
-      .catch((error) => log.error('Could not persist settings', error))
-    await this.writeChain
-    for (const listener of this.listeners) listener(snapshot)
-    return snapshot
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new Error('Invalid settings patch')
+    }
+    const { commit } = this.store.stage((current) => sanitizeSettings({ ...current, ...patch }))
+    return commit((snapshot) => {
+      for (const listener of this.listeners) listener(snapshot)
+    })
   }
 
   async reset(): Promise<AppSettings> {

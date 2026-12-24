@@ -68,7 +68,15 @@ const api: PixelsoundApi = {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     update: (patch) => ipcRenderer.invoke('settings:update', patch),
+    reset: () => ipcRenderer.invoke('settings:reset'),
     onChange: (listener) => subscribe('settings:update', listener)
+  },
+  presets: {
+    list: () => ipcRenderer.invoke('presets:list'),
+    saveImage: (input) => ipcRenderer.invoke('presets:save-image', input),
+    saveAudio: (input) => ipcRenderer.invoke('presets:save-audio', input),
+    remove: (kind, id) => ipcRenderer.invoke('presets:remove', kind, id),
+    onChange: (listener) => subscribe('presets:update', listener)
   },
   system: {
     getPathForFile: (file: File) => {

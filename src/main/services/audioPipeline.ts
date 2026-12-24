@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { access, mkdir, rename, stat, unlink } from 'node:fs/promises'
+import { access, mkdir, stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type {
@@ -12,6 +12,7 @@ import type {
 } from '../../shared/types'
 import { extensionFor } from '../../shared/naming'
 import { validateAudioOptions } from '../../shared/validation'
+import { renameWithRetry } from './fsUtils'
 
 const execFileAsync = promisify(execFile)
 
@@ -52,19 +53,34 @@ export async function probeAudio(
   inputPath: string,
   ffprobePath: string
 ): Promise<AudioMeta> {
-  const { stdout } = await execFileAsync(
-    ffprobePath,
-    [
-      '-v',
-      'error',
-      '-print_format',
-      'json',
-      '-show_format',
-      '-show_streams',
-      inputPath
-    ],
-    { windowsHide: true, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }
-  )
+  let stdout: string
+  try {
+    const result = await execFileAsync(
+      ffprobePath,
+      [
+        '-v',
+        'error',
+        '-print_format',
+        'json',
+        '-show_format',
+        '-show_streams',
+        inputPath
+      ],
+      { windowsHide: true, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }
+    )
+    stdout = result.stdout
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException & { killed?: boolean; signal?: string | null }
+    if (err.killed || err.code === 'ETIMEDOUT' || err.signal === 'SIGTERM') {
+      throw new Error(
+        'Audio metadata probe timed out after 60s. The file may be extremely large or on a slow drive.'
+      )
+    }
+    if (err.code === 'ENOENT') {
+      throw new Error('ffprobe binary could not be started. Reinstall Pixelsound to restore it.')
+    }
+    throw error
+  }
   let parsed: FFProbeResult
   try {
     parsed = JSON.parse(stdout) as FFProbeResult
@@ -437,7 +453,7 @@ export async function convertAudio(
       })
     })
     if (cancellation.canceled) throw new ConversionCanceledError()
-    await rename(tempPath, request.outputPath)
+    await renameWithRetry(tempPath, request.outputPath)
     onProgress(1)
     const fileStat = await stat(request.outputPath)
     return { size: fileStat.size }

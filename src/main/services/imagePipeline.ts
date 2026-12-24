@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import type { Sharp, Metadata } from 'sharp'
@@ -15,7 +15,9 @@ import type {
   WatermarkSettings
 } from '../../shared/types'
 import { IMAGE_FILTERS } from '../../shared/constants'
+import { extensionFor } from '../../shared/naming'
 import { validateImageRecipe } from '../../shared/validation'
+import { renameWithRetry } from './fsUtils'
 
 type Matrix3 = [[number, number, number], [number, number, number], [number, number, number]]
 
@@ -367,18 +369,15 @@ export async function exportImageFile(
   })
   let pipeline = built.pipeline
   if (!recipe.output.stripMetadata) pipeline = pipeline.withMetadata()
-  const { data, info } = await encodeForFormat(pipeline, recipe).toBuffer({
-    resolveWithObject: true
-  })
 
   await mkdir(path.dirname(outputPath), { recursive: true })
-  const tempPath = `${outputPath}.part-${Date.now()}`
+  const tempPath = `${outputPath}.part-${Date.now()}.${extensionFor(recipe.output.format)}`
   try {
-    await writeFile(tempPath, data)
-    await rename(tempPath, outputPath)
+    const info = await encodeForFormat(pipeline, recipe).toFile(tempPath)
+    await renameWithRetry(tempPath, outputPath)
+    return { width: info.width, height: info.height, size: info.size }
   } catch (error) {
     await unlink(tempPath).catch(() => undefined)
     throw error
   }
-  return { width: info.width, height: info.height, size: data.length }
 }

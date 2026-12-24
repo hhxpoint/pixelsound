@@ -11,6 +11,9 @@ import { expandPattern, extensionFor, stemOf } from '../../shared/naming'
 import {
   isSupportedAudioInput,
   isSupportedImageInput,
+  sanitizeAudioTrim,
+  sanitizeOutputDir,
+  sanitizePattern,
   validateAudioOptions,
   validateImageBatchOptions,
   validateImageRecipe
@@ -45,6 +48,7 @@ interface InternalRequest {
 interface InternalJob {
   job: Job
   request: InternalRequest
+  batchIndex: number
   canceled: boolean
   cancelState: CancellationState | null
 }
@@ -56,7 +60,8 @@ interface QueueCallbacks {
 
 function imageSummary(recipe: ImageJobRequest['recipe'], watermark: boolean): string {
   const format = IMAGE_FORMATS.find((item) => item.id === recipe.output.format)
-  let summary = `${format?.label ?? recipe.output.format.toUpperCase()} · Q${recipe.output.quality}`
+  const label = format?.label ?? recipe.output.format.toUpperCase()
+  let summary = format && !format.lossy ? `${label} · Lossless` : `${label} · Q${recipe.output.quality}`
   if (recipe.output.resizeMode === 'longEdge') summary += ` · ${recipe.output.resizeValue}px`
   if (recipe.output.resizeMode === 'percent') summary += ` · ${recipe.output.resizeValue}%`
   if (watermark) summary += ' · Watermark'
@@ -77,7 +82,8 @@ function createJob(
   kind: JobKind,
   sourcePath: string,
   detail: string,
-  request: InternalRequest
+  request: InternalRequest,
+  batchIndex = 1
 ): InternalJob {
   const now = Date.now()
   return {
@@ -98,6 +104,7 @@ function createJob(
       thumb: null
     },
     request,
+    batchIndex,
     canceled: false,
     cancelState: null
   }
@@ -141,30 +148,36 @@ export class JobQueue {
   }
 
   async enqueueImages(request: ImageBatchJobRequest): Promise<number> {
+    if (!request || typeof request !== 'object' || !Array.isArray(request.paths)) {
+      throw new Error('Invalid image batch request')
+    }
     const options = validateImageBatchOptions(request.options)
     const unique = [...new Set(request.paths)].filter(
       (file) => file && isSupportedImageInput(file)
     )
     if (!unique.length) throw new Error('No supported images were provided')
     if (unique.length > 500) throw new Error('A batch can contain at most 500 images')
-    for (const sourcePath of unique) {
-      const recipe = {
-        ...DEFAULT_IMAGE_RECIPE,
+    const template = options.recipe ?? null
+    unique.forEach((sourcePath, index) => {
+      const base = template ? structuredClone(template) : DEFAULT_IMAGE_RECIPE
+      const recipe = validateImageRecipe({
+        ...base,
+        watermark: template
+          ? { ...base.watermark }
+          : { ...DEFAULT_IMAGE_RECIPE.watermark, enabled: false },
         output: {
-          ...DEFAULT_IMAGE_RECIPE.output,
           format: options.format,
           quality: options.quality,
           resizeMode: options.resizeMode,
           resizeValue: options.resizeValue,
           stripMetadata: options.stripMetadata
-        },
-        watermark: { ...DEFAULT_IMAGE_RECIPE.watermark, enabled: false }
-      }
+        }
+      })
       this.items.push(
         createJob(
           'image',
           sourcePath,
-          imageSummary(recipe, false),
+          imageSummary(recipe, recipe.watermark.enabled),
           {
             image: {
               sourcePath,
@@ -173,17 +186,18 @@ export class JobQueue {
               pattern: options.pattern
             },
             audio: null
-          }
+          },
+          index + 1
         )
       )
-    }
+    })
     this.pump()
     this.emitSoon()
     return unique.length
   }
 
   enqueueImage(request: ImageJobRequest): string {
-    if (!isSupportedImageInput(request.sourcePath)) {
+    if (!request || typeof request !== 'object' || !isSupportedImageInput(request.sourcePath)) {
       throw new Error('Unsupported image format')
     }
     const recipe = validateImageRecipe(request.recipe)
@@ -192,9 +206,15 @@ export class JobQueue {
       request.sourcePath,
       imageSummary(recipe, recipe.watermark.enabled),
       {
-        image: { ...request, recipe },
+        image: {
+          sourcePath: request.sourcePath,
+          recipe,
+          outputDir: sanitizeOutputDir(request.outputDir),
+          pattern: sanitizePattern(request.pattern)
+        },
         audio: null
-      }
+      },
+      1
     )
     this.items.push(item)
     this.pump()
@@ -203,23 +223,35 @@ export class JobQueue {
   }
 
   async enqueueAudio(request: AudioBatchJobRequest): Promise<number> {
+    if (!request || typeof request !== 'object' || !Array.isArray(request.entries)) {
+      throw new Error('Invalid audio batch request')
+    }
     const options = validateAudioOptions(request.options)
     const unique = new Map<string, AudioBatchEntry>()
     for (const entry of request.entries) {
-      if (entry?.path && isSupportedAudioInput(entry.path)) {
-        unique.set(entry.path, { path: entry.path, trim: entry.trim })
+      if (entry && typeof entry.path === 'string' && isSupportedAudioInput(entry.path)) {
+        unique.set(entry.path, {
+          path: entry.path,
+          trim: sanitizeAudioTrim(entry.trim)
+        })
       }
     }
     if (!unique.size) throw new Error('No supported audio files were provided')
     if (unique.size > 500) throw new Error('A batch can contain at most 500 files')
-    for (const entry of unique.values()) {
+    Array.from(unique.values()).forEach((entry, index) => {
       this.items.push(
-        createJob('audio', entry.path, audioSummary(options), {
-          image: null,
-          audio: { entry, options }
-        })
+        createJob(
+          'audio',
+          entry.path,
+          audioSummary(options),
+          {
+            image: null,
+            audio: { entry, options }
+          },
+          index + 1
+        )
       )
-    }
+    })
     this.pump()
     this.emitSoon()
     return unique.size
@@ -289,6 +321,14 @@ export class JobQueue {
     this.pump()
   }
 
+  dispose(): void {
+    if (this.emitTimer) {
+      clearTimeout(this.emitTimer)
+      this.emitTimer = null
+    }
+    this.cancelAll()
+  }
+
   private pump(): void {
     const settings = this.settings.get()
     while (this.running.image < settings.imageConcurrency) {
@@ -354,7 +394,8 @@ export class JobQueue {
     const ext = extensionFor(request.recipe.output.format)
     const stem = expandPattern(request.pattern, {
       name: stemOf(path.basename(request.sourcePath)),
-      format: ext
+      format: ext,
+      index: item.batchIndex
     })
     const outputPath = await allocateOutputPath(sourceDir, stem, ext, this.reserved)
     item.job.outputPath = outputPath
@@ -385,7 +426,8 @@ export class JobQueue {
     const ext = extensionFor(options.format)
     const stem = expandPattern(options.pattern, {
       name: stemOf(path.basename(entry.path)),
-      format: ext
+      format: ext,
+      index: item.batchIndex
     })
     const outputPath = await allocateOutputPath(directory, stem, ext, this.reserved)
     item.job.outputPath = outputPath

@@ -14,6 +14,7 @@ import { APP_ID } from '../shared/constants'
 import type { Job } from '../shared/types'
 import { SettingsStore } from './services/settings'
 import { HistoryStore } from './services/history'
+import { PresetStore } from './services/presets'
 import { JobQueue } from './services/queue'
 import {
   registerMediaProtocol,
@@ -156,8 +157,14 @@ async function bootstrap(): Promise<void> {
 
   const settings = new SettingsStore()
   const history = new HistoryStore()
+  const presets = new PresetStore()
   settingsStore = settings
-  await Promise.all([settings.init(userDataDir), history.init(userDataDir), cleanupMediaCache(mediaCacheDir)])
+  await Promise.all([
+    settings.init(userDataDir),
+    history.init(userDataDir),
+    presets.init(userDataDir),
+    cleanupMediaCache(mediaCacheDir)
+  ])
   // The source-folder sweep runs async after boot; it must not delay startup.
   void sweepPartFiles(mediaCacheDir, settings.get().customOutputDir)
   queue = new JobQueue(
@@ -208,6 +215,7 @@ async function bootstrap(): Promise<void> {
   registerIpc({
     settings,
     history,
+    presets,
     queue,
     userDataDir,
     mediaCacheDir,
@@ -248,7 +256,7 @@ function createWindow(): void {
     minHeight: 720,
     show: false,
     frame: false,
-    backgroundColor: '#08090c',
+    backgroundColor: '#0B0C0E',
     autoHideMenuBar: true,
     title: 'Pixelsound',
     webPreferences: {

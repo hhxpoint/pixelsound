@@ -35,17 +35,31 @@ export function createMediaUrl(filePath: string): string {
   return `ps-media://audio/${token}`
 }
 
-/** Parses a Range header into a half-open [start, end] byte window. */
+/** Parses a single RFC 7233 byte range (inclusive [start, end]). */
 export function parseRangeHeader(
   range: string | null,
   total: number
 ): { start: number; end: number } | 'invalid' | 'unsatisfiable' | null {
   if (!range) return null
-  const match = /bytes=(\d*)-(\d*)/.exec(range)
+  if (!Number.isSafeInteger(total) || total < 0) return 'invalid'
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range)
   if (!match) return 'invalid'
-  const start = match[1] ? Number(match[1]) : 0
-  const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1
-  if (!Number.isFinite(start) || start > end || start >= total) return 'unsatisfiable'
+  const [, startRaw, endRaw] = match
+  if (!startRaw && !endRaw) return 'invalid'
+
+  if (!startRaw) {
+    // Suffix-byte-range-spec: "bytes=-500" means the LAST 500 bytes.
+    const suffixLength = Number(endRaw)
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0 || total === 0) {
+      return 'unsatisfiable'
+    }
+    return { start: Math.max(0, total - suffixLength), end: total - 1 }
+  }
+
+  const start = Number(startRaw)
+  if (!Number.isSafeInteger(start) || start >= total) return 'unsatisfiable'
+  const end = endRaw ? Math.min(Number(endRaw), total - 1) : total - 1
+  if (!Number.isSafeInteger(end) || start > end) return 'unsatisfiable'
   return { start, end }
 }
 
@@ -73,15 +87,21 @@ export function registerMediaProtocol(): void {
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'no-store'
       }
-      const range = parseRangeHeader(request.headers.get('range'), total)
-      if (range === 'invalid') {
-        return new Response('Invalid range', { status: 416 })
-      }
-      if (range === 'unsatisfiable') {
-        return new Response('Range not satisfiable', {
-          status: 416,
-          headers: { 'Content-Range': `bytes */${total}` }
+      if (total === 0) {
+        return new Response(new Uint8Array(0), {
+          status: 200,
+          headers: { ...commonHeaders, 'Content-Length': '0' }
         })
+      }
+      const range = parseRangeHeader(request.headers.get('range'), total)
+      if (range === 'invalid' || range === 'unsatisfiable') {
+        return new Response(
+          range === 'invalid' ? 'Invalid range' : 'Range not satisfiable',
+          {
+            status: 416,
+            headers: { 'Content-Range': `bytes */${total}` }
+          }
+        )
       }
       if (range) {
         const length = range.end - range.start + 1

@@ -1,6 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import fs from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import log from 'electron-log/main'
 import {
@@ -12,14 +11,18 @@ import type {
   AudioAnalysis,
   AudioBatchJobRequest,
   AudioMeta,
+  AudioOutputOptions,
   FilterThumb,
   ImageBatchJobRequest,
   ImageFileMeta,
   ImageJobRequest,
-  ImageRenderRequest
+  ImageRecipe,
+  ImageRenderRequest,
+  PresetKind
 } from '../shared/types'
 import type { SettingsStore } from './services/settings'
 import type { HistoryStore } from './services/history'
+import type { PresetStore } from './services/presets'
 import type { JobQueue } from './services/queue'
 import { analyzeAudioFile, probeAudio } from './services/audioPipeline'
 import {
@@ -44,6 +47,7 @@ const PROBE_CONCURRENCY = 4
 export interface IpcServices {
   settings: SettingsStore
   history: HistoryStore
+  presets: PresetStore
   queue: JobQueue
   userDataDir: string
   mediaCacheDir: string
@@ -51,14 +55,10 @@ export interface IpcServices {
   broadcast: (channel: string, payload: unknown) => void
 }
 
-function assertExistingFile(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim() || !fs.existsSync(value)) {
+async function assertExistingFileAsync(value: unknown): Promise<string> {
+  if (typeof value !== 'string' || !value.trim()) {
     throw new Error('The selected file could not be found')
   }
-  return value
-}
-
-async function assertExistingFileAsync(value: string): Promise<string> {
   try {
     const info = await stat(value)
     if (!info.isFile()) throw new Error('not a file')
@@ -68,8 +68,19 @@ async function assertExistingFileAsync(value: string): Promise<string> {
   }
 }
 
+async function pathExists(target: string): Promise<boolean> {
+  try {
+    await stat(target)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function assertObject(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object') throw new Error('Invalid request payload')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Invalid request payload')
+  }
   return value as Record<string, unknown>
 }
 
@@ -84,7 +95,7 @@ const audioDialogFilter = {
 }
 
 export function registerIpc(services: IpcServices): void {
-  const { settings, history, queue, userDataDir, mediaCacheDir, getWindow, broadcast } =
+  const { settings, history, presets, queue, userDataDir, mediaCacheDir, getWindow, broadcast } =
     services
 
   const analysisCache = new Map<string, AudioAnalysis>()
@@ -92,6 +103,7 @@ export function registerIpc(services: IpcServices): void {
 
   settings.onChange((value) => broadcast('settings:update', value))
   history.onChange((entries) => broadcast('history:update', entries))
+  presets.onChange((snapshot) => broadcast('presets:update', snapshot))
 
   ipcMain.on('app:sync-info', (event) => {
     event.returnValue = { appVersion: app.getVersion() }
@@ -216,7 +228,7 @@ export function registerIpc(services: IpcServices): void {
   })
 
   ipcMain.handle('media:analyze-audio', async (_event, filePath: unknown) => {
-    const existingFile = assertExistingFile(filePath)
+    const existingFile = await assertExistingFileAsync(filePath)
     if (!isSupportedAudioInput(existingFile)) {
       throw new Error('This audio or video format is not supported')
     }
@@ -243,15 +255,22 @@ export function registerIpc(services: IpcServices): void {
   })
 
   ipcMain.handle('media:render-preview', async (_event, request: ImageRenderRequest) => {
-    const payload = assertObject(request) as unknown as ImageRenderRequest
-    assertExistingFile(payload.sourcePath)
-    if (!isSupportedImageInput(payload.sourcePath)) throw new Error('Unsupported image')
-    const maxSize = Math.max(320, Math.min(4096, Number(payload.maxSize) || 1800))
-    return renderImagePreview({ ...payload, maxSize })
+    const payload = assertObject(request)
+    const sourcePath = await assertExistingFileAsync(payload.sourcePath)
+    if (!isSupportedImageInput(sourcePath)) throw new Error('Unsupported image')
+    const rawMax = Number(payload.maxSize)
+    const maxSize = Math.max(320, Math.min(4096, Number.isFinite(rawMax) ? rawMax : 1800))
+    return renderImagePreview({
+      sourcePath,
+      recipe: payload.recipe as ImageRecipe,
+      maxSize,
+      includeCrop: payload.includeCrop !== false,
+      watermark: payload.watermark !== false
+    })
   })
 
   ipcMain.handle('media:filter-thumbs', async (_event, filePath: unknown) => {
-    const existingFile = assertExistingFile(filePath)
+    const existingFile = await assertExistingFileAsync(filePath)
     if (!isSupportedImageInput(existingFile)) throw new Error('Unsupported image')
     const fileStat = await stat(existingFile)
     const cached = filterCache.get(existingFile)
@@ -267,43 +286,110 @@ export function registerIpc(services: IpcServices): void {
   })
 
   ipcMain.handle('jobs:enqueue-images', async (_event, request: ImageBatchJobRequest) => {
-    const payload = assertObject(request) as unknown as ImageBatchJobRequest
-    if (!Array.isArray(payload.paths) || !payload.options) throw new Error('Invalid batch')
-    const paths = payload.paths.filter(
-      (file) => typeof file === 'string' && fs.existsSync(file) && isSupportedImageInput(file)
+    const payload = assertObject(request)
+    if (!Array.isArray(payload.paths)) throw new Error('Invalid batch')
+    assertObject(payload.options)
+    const candidates = payload.paths
+      .filter(
+        (file): file is string =>
+          typeof file === 'string' && isSupportedImageInput(file)
+      )
+      .slice(0, 500)
+    const checked = await Promise.all(
+      candidates.map(async (file) => ((await pathExists(file)) ? file : null))
     )
-    return queue.enqueueImages({ ...payload, paths })
+    const paths = checked.filter((file): file is string => Boolean(file))
+    return queue.enqueueImages({
+      paths,
+      options: payload.options as unknown as ImageBatchJobRequest['options']
+    })
   })
 
   ipcMain.handle('jobs:enqueue-image', async (_event, request: ImageJobRequest) => {
-    const payload = assertObject(request) as unknown as ImageJobRequest
-    assertExistingFile(payload.sourcePath)
-    return queue.enqueueImage(payload)
+    const payload = assertObject(request)
+    const sourcePath = await assertExistingFileAsync(payload.sourcePath)
+    return queue.enqueueImage({
+      sourcePath,
+      recipe: payload.recipe as ImageRecipe,
+      outputDir: (payload.outputDir as string | null | undefined) ?? null,
+      pattern: typeof payload.pattern === 'string' ? payload.pattern : '{name}'
+    })
   })
 
   ipcMain.handle('jobs:enqueue-audio', async (_event, request: AudioBatchJobRequest) => {
-    const payload = assertObject(request) as unknown as AudioBatchJobRequest
-    if (!Array.isArray(payload.entries) || !payload.options) throw new Error('Invalid batch')
-    const entries = payload.entries.filter(
-      (entry) => entry && typeof entry.path === 'string' && fs.existsSync(entry.path)
+    const payload = assertObject(request)
+    if (!Array.isArray(payload.entries)) throw new Error('Invalid batch')
+    assertObject(payload.options)
+    const candidates = payload.entries
+      .filter(
+        (entry): entry is AudioBatchJobRequest['entries'][number] =>
+          Boolean(entry) &&
+          typeof entry === 'object' &&
+          typeof (entry as { path?: unknown }).path === 'string'
+      )
+      .slice(0, 500)
+    const checked = await Promise.all(
+      candidates.map(async (entry) =>
+        (await pathExists(entry.path)) ? { path: entry.path, trim: entry.trim ?? null } : null
+      )
     )
-    return queue.enqueueAudio({ ...payload, entries })
+    const entries = checked.filter(
+      (entry): entry is AudioBatchJobRequest['entries'][number] => Boolean(entry)
+    )
+    return queue.enqueueAudio({
+      entries,
+      options: payload.options as unknown as AudioOutputOptions
+    })
   })
 
   ipcMain.handle('jobs:list', () => queue.list())
-  ipcMain.handle('jobs:cancel', async (_event, id: string) => queue.cancel(id))
-  ipcMain.handle('jobs:retry', async (_event, id: string) => queue.retry(id))
+  ipcMain.handle('jobs:cancel', async (_event, id: unknown) => {
+    if (typeof id === 'string' && id) await queue.cancel(id)
+  })
+  ipcMain.handle('jobs:retry', async (_event, id: unknown) => {
+    if (typeof id === 'string' && id) await queue.retry(id)
+  })
   ipcMain.handle('jobs:clear-finished', async () => queue.clearFinished())
 
   ipcMain.handle('history:list', () => history.list())
   ipcMain.handle('history:clear', async () => history.clear())
-  ipcMain.handle('history:remove', async (_event, id: string) => history.remove(id))
+  ipcMain.handle('history:remove', async (_event, id: unknown) => {
+    if (typeof id === 'string' && id) await history.remove(id)
+  })
 
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', async (_event, patch: unknown) => {
     const value = await settings.update(assertObject(patch) as Partial<AppSettings>)
     queue.refreshConcurrency()
     return value
+  })
+  ipcMain.handle('settings:reset', async () => {
+    const value = await settings.reset()
+    queue.refreshConcurrency()
+    return value
+  })
+
+  ipcMain.handle('presets:list', () => presets.list())
+  ipcMain.handle('presets:save-image', async (_event, input: unknown) => {
+    const payload = assertObject(input)
+    return presets.saveImage({
+      id: typeof payload.id === 'string' ? payload.id : undefined,
+      name: typeof payload.name === 'string' ? payload.name : '',
+      recipe: payload.recipe as ImageRecipe
+    })
+  })
+  ipcMain.handle('presets:save-audio', async (_event, input: unknown) => {
+    const payload = assertObject(input)
+    return presets.saveAudio({
+      id: typeof payload.id === 'string' ? payload.id : undefined,
+      name: typeof payload.name === 'string' ? payload.name : '',
+      options: payload.options as AudioOutputOptions
+    })
+  })
+  ipcMain.handle('presets:remove', async (_event, kind: unknown, id: unknown) => {
+    if (kind !== 'image' && kind !== 'audio') throw new Error('Invalid preset kind')
+    if (typeof id !== 'string' || !id) throw new Error('Invalid preset id')
+    return presets.remove(kind as PresetKind, id)
   })
 
   ipcMain.handle('system:app-info', async () => {
@@ -334,14 +420,14 @@ export function registerIpc(services: IpcServices): void {
     }
   })
 
-  ipcMain.handle('system:show-item', async (_event, filePath: string) => {
-    if (typeof filePath === 'string' && filePath && fs.existsSync(filePath)) {
+  ipcMain.handle('system:show-item', async (_event, filePath: unknown) => {
+    if (typeof filePath === 'string' && filePath && (await pathExists(filePath))) {
       shell.showItemInFolder(filePath)
     }
   })
 
-  ipcMain.handle('system:open-path', async (_event, targetPath: string) => {
-    if (typeof targetPath !== 'string' || !targetPath || !fs.existsSync(targetPath)) {
+  ipcMain.handle('system:open-path', async (_event, targetPath: unknown) => {
+    if (typeof targetPath !== 'string' || !targetPath || !(await pathExists(targetPath))) {
       throw new Error('Path does not exist')
     }
     const problem = await shell.openPath(targetPath)
@@ -349,7 +435,7 @@ export function registerIpc(services: IpcServices): void {
   })
 
   ipcMain.handle('system:open-data-dir', async () => {
-    fs.mkdirSync(userDataDir, { recursive: true })
+    await mkdir(userDataDir, { recursive: true })
     await shell.openPath(userDataDir)
   })
 }

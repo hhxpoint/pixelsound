@@ -139,6 +139,8 @@ export interface ImageBatchOptions {
   stripMetadata: boolean
   outputDir: string | null
   pattern: string
+  /** Optional studio retouch template (adjustments, geometry, effect, watermark). */
+  recipe?: ImageRecipe | null
 }
 
 export interface ImageBatchJobRequest {
@@ -253,6 +255,29 @@ export interface AppSettings {
   confirmOnClose: boolean
 }
 
+export type PresetKind = 'image' | 'audio'
+
+export interface ImagePreset {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  recipe: ImageRecipe
+}
+
+export interface AudioPreset {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  options: AudioOutputOptions
+}
+
+export interface PresetSnapshot {
+  image: ImagePreset[]
+  audio: AudioPreset[]
+}
+
 export interface AppInfo {
   name: string
   version: string
@@ -307,7 +332,15 @@ export interface PixelsoundApi {
   settings: {
     get(): Promise<AppSettings>
     update(patch: Partial<AppSettings>): Promise<AppSettings>
+    reset(): Promise<AppSettings>
     onChange(listener: (settings: AppSettings) => void): () => void
+  }
+  presets: {
+    list(): Promise<PresetSnapshot>
+    saveImage(input: { id?: string; name: string; recipe: ImageRecipe }): Promise<PresetSnapshot>
+    saveAudio(input: { id?: string; name: string; options: AudioOutputOptions }): Promise<PresetSnapshot>
+    remove(kind: PresetKind, id: string): Promise<PresetSnapshot>
+    onChange(listener: (snapshot: PresetSnapshot) => void): () => void
   }
   system: {
     getPathForFile(file: File): string
