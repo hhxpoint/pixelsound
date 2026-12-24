@@ -49,7 +49,9 @@ jobs:
         run: npm test
 
       - name: Package unpacked build
-        run: npx electron-builder --win --dir --x64
+        run: |
+          npm run build
+          npx electron-builder --win --dir --x64 --publish never
 
       - name: Packaged smoke test
         run: npm run smoke:package
