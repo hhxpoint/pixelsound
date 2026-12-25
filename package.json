@@ -36,7 +36,7 @@
     "capture": "npm run build && node scripts/capture.mjs",
     "smoke:package": "node scripts/package-smoke.mjs",
     "dist": "npm run build && electron-builder --win --x64 --publish never",
-    "dist:dir": "npm run build && electron-builder --win --dir",
+    "dist:dir": "npm run build && electron-builder --win --dir --x64 --publish never",
     "lint": "eslint src --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\""

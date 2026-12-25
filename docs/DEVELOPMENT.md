@@ -33,6 +33,11 @@ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-
   npm run dist
 ```
 
+Keep the trailing slash on `ELECTRON_BUILDER_BINARIES_MIRROR`: electron-builder 26.x
+resolves `<mirror>/<releaseName>/<filename>`, so a flat one-level URL 404s. Its local
+cache directory names include a hash, so files cached by older electron-builder
+versions are not reused.
+
 ## Scripts
 
 | Command | Description |
@@ -165,7 +170,14 @@ out/renderer/index.html + assets
 - LICENSE and THIRD_PARTY_NOTICES copied next to the app resources;
 - English/Chinese installer language selection.
 
-v0.1 artifacts are unsigned. Code signing requires a Windows certificate and
+`electron-builder` is always invoked with `--publish never` (`npm run dist`,
+`npm run dist:dir`, CI steps). When electron-builder detects a CI environment it
+otherwise attempts implicit GitHub publishing and fails with
+`GitHub Personal Access Token is not set`. `--dir` only packages existing bundles
+and does **not** run the frontend build, so always run `npm run build` (or
+`npm run dist:dir`) before packaging or running `package-smoke.mjs`.
+
+v0.1+ artifacts are unsigned. Code signing requires a Windows certificate and
 additional CI secrets; see `docs/ROADMAP.md`.
 
 ### Local release checklist
@@ -173,14 +185,40 @@ additional CI secrets; see `docs/ROADMAP.md`.
 1. Update `package.json` version, README asset names and `CHANGELOG.md`.
 2. Run typecheck, i18n audit and tests.
 3. `npm run icons` if branding changed.
-4. `npm run dist`.
+4. `npm run dist` (mirrors env var above if packaging from China).
 5. Verify the unpacked app with `node scripts/package-smoke.mjs <path-to-Pixelsound.exe>`.
    It launches the packaged executable and verifies image export, audio proxy
    metadata and a trimmed/normalized MP3 conversion through the real IPC.
 6. Generate SHA-256 checksums for the `.exe` artifacts.
-7. Tag `vX.Y.Z`, push, create the GitHub release and attach installer,
-   portable and checksums.
-8. Verify CI is green and the release links resolve.
+
+### Publishing a GitHub release (CI)
+
+Releases are built and published by `.github/workflows/release.yml`, which only
+runs on `workflow_dispatch` with a `tag` input (`vX.Y.Z`):
+
+1. Commit and push a commit whose `package.json` `version` equals the tag without
+   the leading `v`, and push tag `vX.Y.Z` at that exact commit.
+2. Run workflow **Release** with `tag = vX.Y.Z`. It checks out that tag ref and
+   aborts early if the tag and `package.json` version disagree.
+3. The workflow runs lint, audit, typecheck, tests, i18n audit, `npm run dist`
+   (`--publish never`), `package-smoke.mjs` and `SHA256SUMS.txt` generation, then
+   publishes the assets through `softprops/action-gh-release` using `GH_TOKEN`.
+4. Verify the workflow run is green and all three release assets exist.
+
+### Downloading release assets on flaky networks
+
+From mainland China, curl/git often fail TLS handshakes to
+`release-assets.githubusercontent.com` with `schannel` errors (also with
+`--ssl-no-revoke`), and single-stream downloads can be throttled to ~10–40 KB/s.
+Reliable pattern used for v0.3.0: Node's built-in `https`/`fetch` (OpenSSL rather
+than schannel), resolve the asset URL from
+`https://api.github.com/repos/<owner>/<repo>/releases/assets/<id>` (header
+`Accept: application/octet-stream`, `redirect: 'manual'`, returns 302 signed URL
+for public repos without auth) or the public `releases/download/<tag>/<file>` URL,
+then download 4 MiB `Range` chunks with ~40 parallel workers and per-chunk retries,
+verify the file SHA-256 before renaming `.part` into place, and restore any
+temporary proxy selector changes in `finally`. On Windows, `SHA256SUMS.txt` has
+CRLF endings; strip `\r` before `sha256sum -c` in Git Bash.
 
 ## Environment variables
 
