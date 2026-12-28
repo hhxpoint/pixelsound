@@ -232,7 +232,7 @@ privately as described in [SECURITY.md](SECURITY.md).
 
 <a href="assets/project-composition.svg"><img src="assets/project-composition.svg" alt="File type composition of hhxpoint/pixelsound" width="100%"></a>
 
-<sub>92 files by type · snapshot 2026-12-02</sub>
+<sub>119 files by type · snapshot 2026-12-28</sub>
 <!-- project-chart:end -->
 
 ## License
